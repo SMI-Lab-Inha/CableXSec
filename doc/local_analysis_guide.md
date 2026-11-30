@@ -1309,7 +1309,9 @@ as CIGRE TB 880 does; a metal tape over the wires is left out (TB 880
 Guidance Point 29). A single-core cable gets no proximity or sheath loss (they
 depend on the circuit): pass `y_p` and `lambda1`. `result.losses` holds the
 values used, `result.resistances` the `T1` to `T4` of IEC 60287-1-1 Formula (1)
-(split at the innermost armour), and the provenance their basis. The ladder is the
+(each annulus outside the sheath split between `T2` and `T3` by its share of the
+armour loss; with one armour layer, the split at the armour), and the provenance
+their basis. The ladder is the
 IEC single-core-equivalent model, which can read a three-core cable's conductor
 temperature up to 8 °C low (Chatzipetros and Pilgrim 2018; Section 2). The
 section state applies each layer's free thermal strain and the registered

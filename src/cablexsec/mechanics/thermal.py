@@ -242,11 +242,14 @@ class ThermalResult:
     resistances : dict or None
         The thermal resistances of [IEC60287-1-1] 4.2.1, Formula (1), from
         :func:`compute_thermal` [K m/W]: ``T1_Km_W`` (conductor to sheath, per
-        core), ``T2_Km_W`` (sheath to the innermost armour, per core of the
+        core), ``T2_Km_W`` and ``T3_Km_W`` (outside the sheath, per core of the
         ``n`` loaded cores: a per-core jacket counts ``1/n``, as in CIGRE TB
-        880 Guidance Point 45), ``T3_Km_W`` (outside the innermost armour) and
-        ``T4_Km_W``. Without a structural armour ``T3`` is zero and ``T2``
-        holds everything outside the sheath.
+        880 Guidance Point 45) and ``T4_Km_W``. A cable-level annulus outside
+        ``k`` of ``m`` structural armour layers goes ``(1 - k/m)`` to ``T2``
+        and ``k/m`` to ``T3``, its share of the armour loss, so Formula (1)
+        reproduces the solver; with one armour layer this is the split at the
+        armour. Without a structural armour ``T3`` is zero and ``T2`` holds
+        everything outside the sheath.
     """
 
     r_m: FloatArray
