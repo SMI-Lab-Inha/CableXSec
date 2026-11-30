@@ -11,8 +11,10 @@ All notable changes to CableXSec are recorded in this file. The format follows
 ### Added
 
 - `ThermalResult.resistances`: the `T1`, `T2`, `T3` and `T4` of IEC 60287-1-1 Formula (1) that
-  `compute_thermal` used, split at the innermost armour (`T2` counts a per-core jacket `1/n`, as
-  CIGRE TB 880 Guidance Point 45 does).
+  `compute_thermal` used (`T2` counts a per-core jacket `1/n`, as CIGRE TB 880 Guidance Point 45
+  does). An annulus outside `k` of `m` armour layers goes `(1 - k/m)` to `T2` and `k/m` to `T3`,
+  its share of the armour loss, so Formula (1) reproduces the solver for any number of armour
+  layers (with one layer, the split at the armour).
 - Rows TB880-C2 and TB880-C8 (registered before the first run): CIGRE TB 880 (2022) Case studies
   2 (3x630 mm2 18/30 kV, lead sheaths, steel wire armour) and 8 (3x1000 mm2 220 kV, lead sheaths,
   stainless armour) against `compute_thermal`, from cables built on the brochure's datasheets
@@ -20,6 +22,11 @@ All notable changes to CableXSec are recorded in this file. The format follows
   `W_d` by +0.136 % (TB 880's `eps0 = 1e-9/(36 pi)` against IEC's 8.854e-12); `T2` (-5.1 %, +0.43
   %) and the ratings at 90 degC with TB 880's loss factors (841.50 A against 838.34 A, 1134.95 A
   against 1134.82 A) are stated.
+- `BlockProgramme` and `FatigueTestBlock`: the block programme of a full-scale fatigue test (CIGRE
+  TB 862 6.3.4): block and accumulated damage, damage shares, the Table 6-4 checks of test damage
+  and mean tension against the service values, the test sequence with switching of 6.3.4.3
+  (Table D.3) and conversion to `RigBlock`s. TB 862 Tables D.1 to D.3 are regression cases; Table
+  D.3's damage of blocks 3A and 3B is 6.05e-5, not the printed 6.05e-4.
 - Reported rows SV11-LK, SV11-SIDE, SV11-SUB and SV11-NORM (registered before the runs): what
   the SV11 measurements are. Lukassen's (2019) thesis plots both narrow sides of the tendon at
   stations 3.1-3.5 for LC 14 (digitised from the native PDF paths,
