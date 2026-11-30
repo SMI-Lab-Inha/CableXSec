@@ -329,7 +329,7 @@ from cablexsec.provenance import (
     UnmodelledPolymerSofteningWarning,
 )
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"
 
 from cablexsec.project import (  # noqa: E402
     PROJECT_FORMAT_VERSION,
