@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Jae Hoon Seo, SMI Lab, Inha University
 r"""CableDyn coupling surface: the cross-section tangent stiffness.
 
-The interface a **global Cosserat-rod / dynamic solver** (CableDyn, RIFLEX,
-…) calls to get the cross-section's *curvature-dependent* tangent
+The interface a **global Cosserat-rod / dynamic solver** (CableDyn or
+another) calls to get the cross-section's *curvature-dependent* tangent
 bending stiffness at an operating point. This is the surface that makes
 CableXSec infrastructure other solvers build on, so it is **versioned**
 (:data:`COUPLING_API_VERSION`) and **contract-tested** — a downstream solver can

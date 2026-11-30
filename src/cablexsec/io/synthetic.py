@@ -190,7 +190,7 @@ def jonswap_series(
     -----
     Screening generator: a representative curvature spectrum from a sea state,
     **not** a calibrated vessel/cable hydrodynamic response. Use a real global
-    analysis (time-history CSV, RIFLEX or CableDyn reader) for design fatigue.
+    analysis (time-history CSV, ASCII-column or CableDyn reader) for design fatigue.
 
     Dynamic tension. Every wave component that bends the cable also changes
     its tension (vessel heave and surge at a hang-off), with one transfer

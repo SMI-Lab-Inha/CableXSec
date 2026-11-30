@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Jae Hoon Seo, SMI Lab, Inha University
 r"""Capacity check of global tension-curvature time series.
 
-A global analysis (CableDyn, RIFLEX or another program) gives the tension and the
+A global analysis (CableDyn or another program) gives the tension and the
 curvature at a cable section. Each sample is placed on the cross-section
 capacity envelope and given a design utilisation; the history of that
 utilisation, its maximum and the time it occurs, the exceedance counts and
@@ -1339,7 +1339,7 @@ def check_capacity_series(
     """:func:`check_capacity` of a reader output.
 
     Accepts a :class:`~cablexsec.io.series.LoadCaseSeries` (time-history CSV,
-    RIFLEX, canonical CSV; its ``tension_kind`` must be declared)
+    whitespace columns, canonical CSV; its ``tension_kind`` must be declared)
     or a :class:`~cablexsec.io.cabledyn.CableDynSectionHistory` (effective
     tension, or the true tension with ``external_area_m2``; its torque is
     reported).

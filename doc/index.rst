@@ -8,7 +8,7 @@ Python library for the local (cross-section) mechanics of dynamic power cables. 
 definition and a section load history it computes the axial, torsional and bending stiffness,
 the hysteretic moment–curvature response of helical armour with frictional slip, the stresses
 of every wire and component at fixed material points, contact pressures and slip, temperatures,
-and fatigue damage. It reads the results of global analyses (CableDyn, RIFLEX, CSV exports) and
+and fatigue damage. It reads the results of global analyses (CableDyn, CSV and whitespace-column exports) and
 turns them into the fatigue damage of the armour, the conductor and the metallic sheaths.
 
 .. admonition:: Release status
@@ -60,7 +60,7 @@ What CableXSec computes
        through SWT, steel with a user-registered slip-amplitude curve); long-term damage over a scatter of sea states;
        termination-adjusted fatigue
    * - Global to local
-     - readers for CableDyn, RIFLEX and CSV time-history results; the ``cablexsec-batch`` command;
+     - readers for CableDyn, CSV and whitespace-column time-history results; the ``cablexsec-batch`` command;
        hysteretic bending-law export for global analysis
 
 Learning path

@@ -90,7 +90,8 @@ section. The readers are:
 
 - `cx.read_time_history_csv` for a {term}`time-history CSV` export, columns
   selected by header;
-- `cx.read_riflex_ascii` for a {term}`RIFLEX` ASCII time history;
+- `cx.read_ascii_columns` for a whitespace-column ASCII time history, columns
+  selected by position;
 - `cx.read_cabledyn_sections` for a CableDyn run
   ([global–local guide](global_local_guide.md));
 - `cx.read_series_csv` for a CableXSec series CSV.

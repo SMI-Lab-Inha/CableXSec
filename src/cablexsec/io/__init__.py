@@ -12,7 +12,8 @@ corrupt a fatigue number — the reader is plumbing, gated by a known-answer tes
   generator so the demos/tests need no proprietary files.
 - :func:`~cablexsec.io.time_history_csv.read_time_history_csv` — time-history
   CSV export of a global analysis, columns selected by header.
-- :func:`~cablexsec.io.riflex_reader.read_riflex_ascii` — RIFLEX ASCII results.
+- :func:`~cablexsec.io.ascii_columns_reader.read_ascii_columns` — whitespace-column
+  ASCII time histories, columns selected by position.
 - :func:`~cablexsec.io.cabledyn.read_cabledyn_sections` — CableDyn driver and
   OpenFAST module outputs: section histories with reconstructed signed
   curvature components (doc/global_local_guide.md).
@@ -28,6 +29,7 @@ corrupt a fatigue number — the reader is plumbing, gated by a known-answer tes
 
 from __future__ import annotations
 
+from cablexsec.io.ascii_columns_reader import read_ascii_columns
 from cablexsec.io.cabledyn import (
     CableDynLift,
     CableDynRangeGraph,
@@ -42,7 +44,6 @@ from cablexsec.io.cabledyn_components import (
     read_cabledyn_station_table,
     series_from_curvature_components,
 )
-from cablexsec.io.riflex_reader import read_riflex_ascii
 from cablexsec.io.series import (
     LoadCaseSeries,
     fatigue_from_series,
@@ -64,7 +65,7 @@ __all__ = [
     "read_cabledyn_range_graph",
     "read_cabledyn_sections",
     "read_cabledyn_station_table",
-    "read_riflex_ascii",
+    "read_ascii_columns",
     "read_series_csv",
     "read_time_history_csv",
     "section_channels",

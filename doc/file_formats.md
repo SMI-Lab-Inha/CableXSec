@@ -13,7 +13,7 @@ and the rules it is checked against.
 | Geometry override | `load_cable(..., geometry_override=)` | (by hand) | YAML |
 | Time-history CSV export of a global analysis | `read_time_history_csv` | global analysis program | CSV, named columns |
 | CableXSec exchange CSV | `read_series_csv` | `write_series_csv` | CSV, fixed columns |
-| RIFLEX ASCII time history | `read_riflex_ascii` | RIFLEX | whitespace-separated columns |
+| Whitespace-column ASCII time history | `read_ascii_columns` | any program | whitespace-separated columns |
 | CableDyn run (driver or OpenFAST module) | `read_cabledyn_sections` | CableDyn | CableDyn output files and deck |
 | CableDyn range graph (`.Line<L>.range.out`) | `read_cabledyn_range_graph` | CableDyn | TAB-separated, units row |
 | CableDyn VIV lift (`.Line<L>.V.out`) | `read_cabledyn_lift` | CableDyn | TAB-separated |
@@ -28,7 +28,7 @@ and the rules it is checked against.
 `_Pa`, `_N`, `_s`, `_1_m` (1/m), `_deg`. Angles in a cable file are in
 degrees; the loaded layers also give them in radians.
 
-**Text is UTF-8.** YAML, JSON and project files are UTF-8. The CSV and RIFLEX
+**Text is UTF-8.** YAML, JSON and project files are UTF-8. The CSV and ASCII-column
 readers accept UTF-8, with or without a byte-order mark, and Windows-1252.
 
 **A bad file stops with a named error.** A file that cannot be read as
@@ -512,9 +512,9 @@ are written with full precision, so a series survives the round trip
 unchanged. The bundled demonstration history
 `validation/paper_data/global_demo/global_history_si.csv` is in this format.
 
-### RIFLEX ASCII time history
+### Whitespace-column ASCII time history
 
-`cx.read_riflex_ascii(path, ...)` reads whitespace-separated columns, one row
+`cx.read_ascii_columns(path, ...)` reads whitespace-separated columns, one row
 per sample. Lines starting with `#`, `%` or `!` and blank lines are skipped.
 Columns are selected by their 1-based position, not by name:
 

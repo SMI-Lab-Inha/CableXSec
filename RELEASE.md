@@ -124,7 +124,7 @@ Suggested description:
 > Component-resolved local cross-section mechanics of dynamic power cables:
 > stiffness, hysteretic bending with armour slip, wire and component stresses,
 > contact, thermal response and fatigue at fixed material points, with readers for
-> CableDyn, RIFLEX and CSV time-history results.
+> CableDyn and CSV time-history results.
 
 Suggested topics: `dynamic-power-cable`, `submarine-cable`, `cross-section-analysis`,
 `helical-armour`, `fatigue`, `fretting`, `floating-offshore-wind`, `offshore-wind`,

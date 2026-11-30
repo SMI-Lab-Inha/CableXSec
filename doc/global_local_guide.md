@@ -244,7 +244,7 @@ bend moments are `M = (Σf·y, −Σf·x)`, mapped to the gradient frame as
 sag (`(0, −0.136)`) at `θ = 0°`, as the concavity of each line requires. Earlier
 versions of `rotation_to_strain_curvature` returned `(k_y, −k_x)`, the negative,
 which put the tensile fibre half a turn from its physical place in the
-time-history CSV, CableDyn and RIFLEX-rotation paths. The probe numbers are in
+time-history CSV, CableDyn and ASCII-column rotation paths. The probe numbers are in
 `tests/data/curvature_sign_probe.json`
 (`tests/test_curvature_sign_probe.py`; no global solver is needed to run it),
 and the CableDyn gates in `tests/test_cabledyn_reader.py` check that the

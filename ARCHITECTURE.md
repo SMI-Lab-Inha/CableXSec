@@ -40,7 +40,7 @@ src/cablexsec/
   materials/           material property library, S-N/SWT curve registry
   mechanics/           section, contact, helix and thermal kernels
   analysis/            stress, fatigue, long-term, capacity, components, life
-  io/                  load histories, CSV/RIFLEX/CableDyn readers, synthetic seas
+  io/                  load histories, CSV/ASCII-column/CableDyn readers, synthetic seas
   plotting/            publication figures and an HTML result viewer
 ```
 
@@ -193,7 +193,7 @@ Functional kernels operating on arrays; most are not called directly by users.
   deck ([doc/global_local_guide.md](doc/global_local_guide.md)).
 - `cabledyn_components.py`: station histories from the signed section-frame
   curvature components `CurvX`/`CurvY` that CableDyn writes since 0.4.0.
-- `riflex_reader.py`: RIFLEX ASCII results.
+- `ascii_columns_reader.py`: whitespace-column ASCII time histories.
 - `synthetic.py`: self-contained JONSWAP-style load-series generator.
 
 ### `plotting`
@@ -277,7 +277,7 @@ Key invariants:
    bit.
 4. Imported true-force histories drive both axial stress and contact by
    default, matching the direct API.
-5. Every global reader (time-history CSV, CableDyn, RIFLEX rotation input) converts
+5. Every global reader (time-history CSV, CableDyn, ASCII-column rotation input) converts
    rotation curvature through the one function
    `section_conventions.rotation_to_strain_curvature`, so a fibre angle `φ`
    (from local x towards y) names the same physical fibre whichever code
