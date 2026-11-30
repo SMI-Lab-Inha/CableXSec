@@ -6,7 +6,17 @@ All notable changes to CableXSec are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.2] - 2026-11-30
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. The
+thermal entries under Changed and Fixed change results (the loss terms are now computed
+from the cable by default), and the rename of `read_riflex_ascii` breaks code that
+imports it. The mechanical, fatigue and contact results through `cablexsec` and
+`cablexsec.api` are unchanged; submodule functions called directly now read the cable's
+own materials (Fixed).
 
 ### Added
 
@@ -173,6 +183,17 @@ All notable changes to CableXSec are recorded in this file. The format follows
   tolerance of 1e-15 instead of exact equality.
 - The per-worker numba cache folders of the tests have short names, below the 260-character
   path limit of Windows.
+
+### Known limitations
+
+- The thermal ladder is the IEC single-core-equivalent network. For three-core cables it can
+  read the conductor temperature several degrees low against 2-D finite-element models
+  (see Documentation), and a three-core cable with spaced-wire core screens, which IEC
+  60287-2-1 4.1.2.2.4 treats as belted, follows the SL-type route instead.
+- The measured comparisons that failed in 0.2.1 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
 
 ## [0.2.1] - 2026-11-23
 
