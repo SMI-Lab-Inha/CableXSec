@@ -6,7 +6,7 @@ All notable changes to CableXSec are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.2] - 2026-11-30
+## [0.2.2] - 2026-12-01
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for
 every item below is in
