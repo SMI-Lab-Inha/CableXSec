@@ -239,6 +239,14 @@ class ThermalResult:
         Loss terms of one core used by :func:`compute_thermal`: ``R0_ohm_m``,
         ``R_ac_ohm_m``, ``y_s``, ``y_p``, ``lay_length_factor``, ``W_c_W_m``,
         ``W_d_W_m``, ``lambda1``, ``lambda2``.
+    resistances : dict or None
+        The thermal resistances of [IEC60287-1-1] 4.2.1, Formula (1), from
+        :func:`compute_thermal` [K m/W]: ``T1_Km_W`` (conductor to sheath, per
+        core), ``T2_Km_W`` (sheath to the innermost armour, per core of the
+        ``n`` loaded cores: a per-core jacket counts ``1/n``, as in CIGRE TB
+        880 Guidance Point 45), ``T3_Km_W`` (outside the innermost armour) and
+        ``T4_Km_W``. Without a structural armour ``T3`` is zero and ``T2``
+        holds everything outside the sheath.
     """
 
     r_m: FloatArray
@@ -248,6 +256,7 @@ class ThermalResult:
     P_total_W_m: float
     provenance: Provenance | None = None
     losses: dict[str, float] | None = None
+    resistances: dict[str, float] | None = None
 
 
 def thermal_resistance(r_inner_m: float, r_outer_m: float, lambda_W_mK: float) -> float:
@@ -780,12 +789,15 @@ def _sheath_loss_factor(
     """Sheath loss factor ``λ1`` of the cable from its geometry, and a note.
 
     Computed for the per-core metallic screens of a two- or three-core
-    (SL-type) cable: [IEC60287-1-1] 5.3.11 under magnetic armour (factor 1.5,
-    ``X`` times ``C_LL``) and 5.3.2 otherwise, following CIGRE TB 880 (2022)
-    Guidance Point 38 for non-magnetic armour; ``λ1'' = 0`` in both clauses.
-    ``R_s`` is that of one core's screen at the sheath temperature, times
-    ``C_LL``: the wires of a wire screen (``strand_layers``) over their own
-    lay (CIGRE TB 880 Guidance Point 27), a solid sheath or foil by its
+    (SL-type) cable: [IEC60287-1-1] 5.3.11 under magnetic armour (factor 1.5)
+    and 5.3.2 otherwise, following CIGRE TB 880 (2022) Guidance Point 38 for
+    non-magnetic armour; ``λ1'' = 0`` in both clauses. ``X`` and ``R_s`` are
+    per metre of cable in both: the values of a straight core times ``C_LL``
+    ([IEC60287-1-1] Annex A; 5.3.11 writes it into ``X``; TB 880 Case 8 applies
+    it to ``X`` under non-magnetic armour). ``R_s`` is that of one core's
+    screen at the sheath temperature: the wires of a wire screen
+    (``strand_layers``) over their own lay (CIGRE TB 880 Guidance Point 27),
+    a solid sheath or foil by its
     annulus, and further per-core metallic layers over the screen (a laminated
     foil) in parallel with it, as in TB 880 Case 2; metal tapes are left out
     (Guidance Point 29, counter helix tapes). A single-core cable (bonding and
@@ -885,13 +897,14 @@ def _sheath_loss_factor(
         spacing,
         d_mean,
         frequency_Hz=cable.environment.frequency_Hz,
-        lay_length_factor=lay_factor if sl_armoured else 1.0,
+        lay_length_factor=lay_factor,
     )
     lam1 = sheath_circulating_loss_factor(r_s, r_ac_ohm_m, x, sl_armoured=sl_armoured)
     clause = (
         "5.3.11 (SL type under magnetic armour: factor 1.5, X times C_LL)"
         if sl_armoured
-        else "5.3.2 (SL type, unarmoured or non-magnetic armour; CIGRE TB 880 GP 38)"
+        else "5.3.2 (SL type, unarmoured or non-magnetic armour; CIGRE TB 880 GP "
+        "38; X times C_LL, Annex A)"
     )
     screen = metal
     common = [a.layer_name for a in geo.path if a.metallic and not a.per_core] + [
@@ -1557,6 +1570,13 @@ def compute_thermal(
         "lambda1": float(lambda1),
         "lambda2": float(lambda2),
     }
+    t1_out, t2_out, t3_out = _iec_resistances(cable, geo)
+    resistances = {
+        "T1_Km_W": t1_out,
+        "T2_Km_W": t2_out,
+        "T3_Km_W": t3_out,
+        "T4_Km_W": float(t4),
+    }
     return ThermalResult(
         r_m,
         t_profile,
@@ -1565,7 +1585,47 @@ def compute_thermal(
         float(p_total),
         provenance=prov,
         losses=losses,
+        resistances=resistances,
     )
+
+
+def _iec_resistances(
+    cable: CableData, geo: _LadderGeometry
+) -> tuple[float, float, float]:
+    """``T1``, ``T2``, ``T3`` of [IEC60287-1-1] Formula (1) from the ladder.
+
+    The per-core equivalents of :func:`_layer_heat_flows` (a cable-level
+    annulus counts once per cable, a per-core annulus ``1/n`` outside ``T1``).
+    Outside ``T1`` a cable-level annulus outside ``k`` of ``m`` structural
+    armour layers carries the share ``s = k/m`` of the armour loss in the
+    solver; its resistance goes ``(1 - s)`` to ``T2`` and ``s`` to ``T3``, so
+    that Formula (1) with these values reproduces the ladder for any
+    ``lambda2`` (the split depends on the geometry only). Per-core annuli and
+    those inside every armour (``s = 0``) are ``T2``; those outside every
+    armour (``s = 1``) are ``T3``. Without a structural armour ``T3`` is zero.
+    """
+    radii = _armour_radii(cable)
+    n = float(geo.n)
+    t1 = t2 = t3 = 0.0
+    for annulus, inner in zip(geo.path, geo.in_t1, strict=True):
+        r_i = thermal_resistance(
+            annulus.layer.r_inner_m, annulus.layer.r_outer_m, annulus.layer.lambda_W_mK
+        )
+        if geo.multi_core:
+            mult = 1.0 if annulus.per_core else n
+        else:
+            mult = 1.0 if inner else n
+        if inner:
+            t1 += mult * r_i
+            continue
+        share = 0.0
+        if radii and not annulus.per_core:
+            share = sum(
+                1.0 for r_a in radii if r_a <= annulus.layer.r_inner_m + 1e-12
+            ) / len(radii)
+        t2 += (1.0 - share) * mult * r_i / n
+        t3 += share * mult * r_i / n
+    return t1, t2, t3
 
 
 def _cable_dielectric_loss(

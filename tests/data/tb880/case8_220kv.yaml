@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Apache-2.0
+# CIGRE TB 880 (2022) Case study 8: 3x1000 mm2 220 kV three-core submarine
+# export cable with a lead sheath and stainless steel wire armour, for the
+# thermal rating check only (validation rows TB880-C8-*). Dimensions from the
+# datasheet of Fig. 40 and Tables 12-1 to 12-15; thermal resistivities as TB
+# 880 uses them (Tables 12-9, 12-11, 12-13). No mechanical properties: not
+# for stress or fatigue analysis.
+---
+cable:
+  name: "CIGRE TB 880 Case study 8, 3x1000 mm2 220 kV submarine export cable"
+  description: "Thermal-rating verification case; layer stack of TB 880 Fig. 40"
+  source_document: "CIGRE TB 880 (2022) Section 12, Fig. 40, Tables 12-1 to 12-15"
+  voltage_kV: 220
+materials:
+  tb880_sc_tape:
+    description: Semiconducting conductor tape (6 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.16666666666666666, source: "CIGRE TB 880 Table 12-9 (rho 6 K m/W)"}
+  tb880_semicon:
+    description: Extruded semiconducting screens and the SC PE sheath (2.5 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.4, source: "CIGRE TB 880 Tables 12-9 and 12-11 (rho 2.5 K m/W)"}
+  tb880_xlpe:
+    description: XLPE insulation (3.5 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.2857142857142857, source: "IEC 60287-2-1:2023 Table 1; CIGRE TB 880 Table 12-9"}
+  tb880_water_blocking_tape:
+    description: Swelling tape under the lead sheath (12 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.08333333333333333, source: "CIGRE TB 880 Table 12-9 (rho 12 K m/W)"}
+  tb880_filler:
+    description: PE fillers with voids, binder and bedding tapes, PP yarn serving (6 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.16666666666666666, source: "CIGRE TB 880 Table 12-11 note 2 and Table 12-13 (rho 6 K m/W)"}
+  tb880_stainless_armour:
+    description: Stainless steel armour wires (non-magnetic)
+    lambda_W_mK: {value: 16.0, source: "standard austenitic stainless steel"}
+    relative_permeability: {value: 1.0, source: "non-magnetic armour, CIGRE TB 880 Guidance Point 26"}
+core_lay:
+  pitch_m: 2.75
+  lay_direction: left_hand
+  source: "CIGRE TB 880 Fig. 40 (assembling, length of lay 2750 mm, left) and Table 12-1"
+layers:
+  - name: cu_conductor
+    layer_type: cylindrical_offset
+    material: copper_stranded
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.0
+    r_outer_m: 0.01784124116152771   # area-equivalent 1000 mm2
+    conductor_area_mm2: 1000.0
+    d_conductor_m: 0.0386
+    construction: aligned_solid_equivalent
+    notes: >-
+      Round compacted, 1000 mm2, diameter 38.6 mm (IEC d_c). TB 880 takes the
+      datasheet R0 0.0176 ohm/km per metre of core and multiplies the AC
+      resistance by the lay-up factor (Guidance Point 23). Core offset from the
+      diameter over the assembled cores, 226 mm: (226 - 104.6)/2.
+    source: "CIGRE TB 880 Fig. 40, Tables 12-1, 12-3, 12-9, 12-11"
+  - name: conductor_sc_tape
+    layer_type: cylindrical_offset
+    material: tb880_sc_tape
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.01784124116152771
+    r_outer_m: 0.0195
+    structural: false
+    notes: "Over the conductor diameter 38.6 mm to 39.0 mm; the ladder starts it at d_c"
+    source: "CIGRE TB 880 Fig. 40 (conductor tape 0.2 mm), Table 12-9"
+  - name: conductor_screen
+    layer_type: cylindrical_offset
+    material: tb880_semicon
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.0195
+    r_outer_m: 0.021
+    structural: false
+    source: "CIGRE TB 880 Fig. 40, Table 12-9 (42.0 mm)"
+  - name: xlpe_insulation
+    layer_type: cylindrical_offset
+    material: tb880_xlpe
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.021
+    r_outer_m: 0.044
+    electrical:
+      permittivity_relative: 2.5
+      loss_factor_tan_delta: 0.001
+      insulation_type: xlpe
+    source: "CIGRE TB 880 Fig. 40, Tables 12-5 and 12-9 (88.0 mm)"
+  - name: insulation_screen
+    layer_type: cylindrical_offset
+    material: tb880_semicon
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.044
+    r_outer_m: 0.0454
+    structural: false
+    source: "CIGRE TB 880 Fig. 40, Table 12-9 (90.8 mm)"
+  - name: water_blocking_tape
+    layer_type: cylindrical_offset
+    material: tb880_water_blocking_tape
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.0454
+    r_outer_m: 0.0461
+    structural: false
+    source: "CIGRE TB 880 Fig. 40 (swelling tape 0.7 mm), Table 12-9 (92.2 mm)"
+  - name: lead_sheath
+    layer_type: cylindrical_offset
+    material: lead_sheath
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.0461
+    r_outer_m: 0.0497
+    notes: "Lead alloy, 3.6 mm, mean diameter 95.8 mm"
+    source: "CIGRE TB 880 Fig. 40, Tables 12-7 and 12-11 (99.4 mm)"
+  - name: scpe_sheath
+    layer_type: cylindrical_offset
+    material: tb880_semicon
+    n_cores: 3
+    r_offset_m: 0.0607
+    r_inner_m: 0.0497
+    r_outer_m: 0.0523
+    structural: false
+    source: "CIGRE TB 880 Fig. 40, Table 12-11 (104.6 mm)"
+  - name: fillers
+    layer_type: cylindrical
+    material: tb880_filler
+    r_inner_m: 0.0
+    r_outer_m: 0.113
+    structural: false
+    source: "CIGRE TB 880 Fig. 40 (assembling diameter 226 mm), Table 12-11"
+  - name: binder_and_bedding
+    layer_type: cylindrical
+    material: tb880_filler
+    r_inner_m: 0.113
+    r_outer_m: 0.1135
+    structural: false
+    notes: "Core binder 0.3 mm and armour bedding 0.2 mm (inner diameter of the armour 227 mm)"
+    source: "CIGRE TB 880 Fig. 40, Table 12-11"
+  - name: armour
+    layer_type: helical
+    material: tb880_stainless_armour
+    n_wires: 133
+    d_wire_m: 0.005
+    r_helix_m: 0.116
+    lay_angle_deg: 14.1083
+    lay_direction: right_hand
+    notes: "133 x 5.0 mm stainless steel wires over 227 mm to 237 mm, lay 2900 mm right (atan(pi 232 / 2900))"
+    source: "CIGRE TB 880 Fig. 40, Table 12-13"
+  - name: serving
+    layer_type: cylindrical
+    material: tb880_filler
+    construction: serving
+    r_inner_m: 0.1185
+    r_outer_m: 0.1225
+    structural: false
+    source: "CIGRE TB 880 Fig. 40 (outer cover 2 x 2 mm), Table 12-13 (245 mm)"
+aggregate_properties:
+  OD_mm: 245.0

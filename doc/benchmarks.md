@@ -96,6 +96,7 @@ model) is the full construction.
 | Tjahjanto et al. (2017), Leroy et al. (2017) FE armour slip | MM | Qualitative agreement only |
 | Sævik and Bruaseth (2005) umbilical axial stiffness | M | NOT VALIDATED |
 | Poradowski (2025) conductor temperature | MM | PARTIAL |
+| CIGRE TB 880 Case studies 2 and 8, ladder and losses of `compute_thermal` (TB880-C2, TB880-C8) | MM | PASS: `T1`, `T3`, `y_s`, `y_p`, `λ1′` to the printed digits, `W_d` +0.136 % (ε0); `T2` −5.1 % and +0.43 % and ratings +0.38 % and +0.011 % with TB 880's loss factors (stated) |
 | Global–local consistency, floating-wind application | I | Full-slip results are upper estimates |
 | Laid-core friction (gap R1b), Ménard and Cartraud (2023) six ranges | M | FAIL (BM1-ID, gated). With the transferred 0.3 MPa the cores raise the work (range (b) +30.2 %); identified on (b) with the full accounting, predictions (a) and (c) outside the registered target (+28.5, +26.2 %), (d)–(f) within 16 % |
 | Laid-core law, distributed form and contact loads that follow the tension (CF-D, CF-T) | A, I | PASS except CF-D-slip (1.02e-4 against 1e-4 at the default stations: station quadrature, documented) |
@@ -1023,6 +1024,62 @@ air layers of footnote d) and its published resistivity; its `T1` is
 geometric factor need the three cores, so `compute_thermal` on the stack is
 not comparable, and the comparison uses the tabulated network
 (`tests/test_thermal.py`, `validation/scripts/run_validation.py`).
+
+## CIGRE TB 880 Case studies 2 and 8 (TB880-C2, TB880-C8)
+
+Source: CIGRE TB 880 (2022), *Power cable rating examples for calculation tool
+verification*, Section 6 (Case study 2: 3×630 mm² Cu/XLPE/PB/SCPE/PPY/SWA/PPY
+18/30 kV array cable, lead sheaths, galvanised steel wire armour) and Section
+12 (Case study 8: 3×1000 mm² 220 kV export cable, lead sheaths, stainless steel
+wire armour). Both are buried 1 m deep in 0.7 K·m/W soil at 15 °C with solidly
+bonded sheaths. The cables are `tests/data/tb880/case2_30kv.yaml` and
+`case8_220kv.yaml`, built from the datasheets (Figs 29 and 40) and the
+diameters and resistivities of the input tables; the references are the
+brochure's printed results.
+
+### Registered targets (registered 2026-11-30, before the first run)
+
+| Quantity | Geometry | Band |
+| --- | --- | --- |
+| `T1`, `T3`, `y_s`, `W_d` | datasheet (core offset from the diameter over the assembled cores) | 0.5 % |
+| `y_p` | cores touching, `s` = core diameter (as TB 880) | 0.5 % |
+| `λ1′` | cores touching, with the factor 1.5 of TB 880 Guidance Point 25 on `y_s + y_p` under magnetic armour (Case 2) and the datasheet resistance per metre of core times `C_LL` (Case 8, Guidance Point 23) | 1 % |
+| `T2` | datasheet | stated |
+| Rating at 90 °C, with TB 880's `λ1` (eddy loss times `F`), `λ2` and the same choices; and with the IEC defaults | datasheet | stated |
+
+TB 880 takes the cores touching for `s` (proximity effect, sheath reactance)
+but the datasheet diameter over the assembled cores for `x` of the filler
+factor and for `c` of the armour loss. One core offset cannot give both, so
+each gated quantity is compared in the geometry TB 880 uses for it, and `T2`
+is stated.
+
+### Results
+
+| Case | `T1`, `T3`, `y_s`, `y_p` | `W_d` | `λ1′` | `T2` (stated) | Rating, TB 880 choices (stated) | Rating, IEC defaults (stated) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | to the printed digits | +0.136 % | to the printed digits | −5.11 % | 841.50 A (TB 880 838.34 A) | 864.29 A |
+| 8 | to the printed digits | +0.136 % | +0.0001 % | +0.43 % | 1134.95 A (TB 880 1134.82 A) | 1168.86 A |
+
+Both rows PASS. The differences are explained:
+
+- `W_d`: TB 880 writes the capacitance as `ε/(18 ln(D/d)) 10⁻⁹`, that is
+  `ε0 = 10⁻⁹/(36π)`; IEC 60287-1-1:2023 5.2 gives `ε0 = 8.854×10⁻¹²` F/m. The
+  ratio is 1.001364.
+- `T2`, Case 2: the touching test of the code selects the curve for equal
+  thicknesses (at the 134.9 mm assembled diameter the core axes are 63.05 mm
+  apart, 1.5 % more than the core diameter), TB 880 the curve for sheaths
+  touching; `x` = 0.0193 in both.
+- `T2`, Case 8: the lead sheath keeps its own small conduction resistance in
+  the ladder (0.00011 K·m/W in `T2`); IEC takes it as an isotherm.
+- The IEC-default ratings are 3.1 % and 3.0 % higher: without the eddy loss
+  (`λ1″` = 0 in IEC) and, in Case 2, without the factor 1.5 on `y_s + y_p`
+  that IEC 60287-1-1 5.1.6 gives only to pipe-type cables.
+
+The first run found that the sheath reactance of the 5.3.2 route (SL-type
+cores under non-magnetic armour, TB 880 Guidance Point 38) did not carry the
+lay-up factor that IEC 60287-1-1 Annex A gives to any per-metre property of
+laid-up cores, and that 5.3.11 writes into `X`; Case 8 then read `λ1′` 2.2 %
+low. It now does (`tests/test_thermal_tb880.py`).
 
 ## Temperature history coupled into clamping and fatigue (gap 4.1)
 
