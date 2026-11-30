@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: Apache-2.0
+# CIGRE TB 880 (2022) Case study 2: 3x630 mm2 Cu/XLPE/PB/SCPE/PPY/SWA/PPY
+# 18/30 (36) kV submarine array cable, for the thermal rating check only
+# (validation rows TB880-C2-*). Dimensions from the datasheet of Fig. 29 and
+# Tables 6-1 to 6-17; thermal resistivities as TB 880 uses them (Tables 6-11,
+# 6-13, 6-15). No mechanical properties: not for stress or fatigue analysis.
+---
+cable:
+  name: "CIGRE TB 880 Case study 2, 3x630 mm2 18/30 kV submarine array cable"
+  description: "Thermal-rating verification case; layer stack of TB 880 Fig. 29"
+  source_document: "CIGRE TB 880 (2022) Section 6, Fig. 29, Tables 6-1 to 6-17"
+  voltage_kV: 30
+materials:
+  tb880_sc_tape:
+    description: Semiconducting tape over the conductor (TB 880 Table 6-11, 6 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.16666666666666666, source: "CIGRE TB 880 Table 6-11 (rho 6 K m/W)"}
+  tb880_semicon:
+    description: Extruded semiconducting screens and the SC PE sheath (2.5 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.4, source: "CIGRE TB 880 Tables 6-11 and 6-13 (rho 2.5 K m/W)"}
+  tb880_xlpe:
+    description: XLPE insulation (3.5 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.2857142857142857, source: "IEC 60287-2-1:2023 Table 1; CIGRE TB 880 Table 6-11"}
+  tb880_water_blocking_tape:
+    description: Semiconducting water-blocking tape (12 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.08333333333333333, source: "CIGRE TB 880 Table 6-11 (rho 12 K m/W)"}
+  tb880_pp_yarn:
+    description: Profile fillers, binder, PP yarn bedding and serving (6 K m/W)
+    polymer: true
+    lambda_W_mK: {value: 0.16666666666666666, source: "CIGRE TB 880 Tables 6-13 and 6-15 (rho 6 K m/W)"}
+  tb880_swa:
+    description: Galvanised steel armour wires (magnetic)
+    lambda_W_mK: {value: 50.0, source: "standard steel"}
+    rho_ohm_m: {value: 13.8e-8, source: "CIGRE TB 880 Table 6-9; IEC 60287-1-1:2023 Table 1"}
+    alpha_R_per_K: {value: 4.5e-3, source: "CIGRE TB 880 Table 6-9; IEC 60287-1-1:2023 Table 1"}
+    relative_permeability: {value: 400.0, source: "IEC 60287-1-1:2023 5.4.3.1 d), steel wires"}
+core_lay:
+  pitch_m: 2.152
+  lay_direction: right_hand
+  source: "CIGRE TB 880 Table 6-1 (lay length of core stranding 2152 mm); hand not given"
+layers:
+  - name: cu_conductor
+    layer_type: cylindrical_offset
+    material: copper_stranded
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.0
+    r_outer_m: 0.014161046158239446   # area-equivalent 630 mm2
+    conductor_area_mm2: 630.0
+    d_conductor_m: 0.030
+    construction: aligned_solid_equivalent
+    notes: >-
+      Round compacted class 2, 630 mm2, diameter 30 mm (IEC d_c). R0 0.0283
+      ohm/km per cable (datasheet; IEC 60228:2023 Table 4). Core offset from
+      the diameter over the assembled cores, 134.9 mm: (134.9 - 62.1)/2, the
+      value c = 36.4 mm of TB 880 step 6.6 (Guidance Point 33).
+    source: "CIGRE TB 880 Fig. 29 items 1 and 9, Tables 6-3, 6-9, 6-11"
+  - name: conductor_sc_tape
+    layer_type: cylindrical_offset
+    material: tb880_sc_tape
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.014161046158239446
+    r_outer_m: 0.01525
+    structural: false
+    notes: "Over the conductor diameter 30 mm to 30.5 mm; the ladder starts it at d_c"
+    source: "CIGRE TB 880 Fig. 29 item 2, Table 6-11"
+  - name: conductor_screen
+    layer_type: cylindrical_offset
+    material: tb880_semicon
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.01525
+    r_outer_m: 0.01625
+    structural: false
+    source: "CIGRE TB 880 Fig. 29 item 3, Table 6-11 (32.5 mm)"
+  - name: xlpe_insulation
+    layer_type: cylindrical_offset
+    material: tb880_xlpe
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.01625
+    r_outer_m: 0.02425
+    electrical:
+      permittivity_relative: 2.5
+      loss_factor_tan_delta: 0.004
+      insulation_type: xlpe
+    notes: "tan delta 40e-4 as TB 880 Table 6-5 uses it"
+    source: "CIGRE TB 880 Fig. 29 item 4, Tables 6-5 and 6-11 (48.5 mm)"
+  - name: insulation_screen
+    layer_type: cylindrical_offset
+    material: tb880_semicon
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.02425
+    r_outer_m: 0.02515
+    structural: false
+    source: "CIGRE TB 880 Fig. 29 item 5, Table 6-11 (50.3 mm)"
+  - name: water_blocking_tape
+    layer_type: cylindrical_offset
+    material: tb880_water_blocking_tape
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.02515
+    r_outer_m: 0.02625
+    structural: false
+    source: "CIGRE TB 880 Fig. 29 item 6, Table 6-11 (52.5 mm)"
+  - name: lead_sheath
+    layer_type: cylindrical_offset
+    material: lead_sheath
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.02625
+    r_outer_m: 0.02855
+    notes: "Lead alloy, 2.3 mm, mean diameter 54.8 mm"
+    source: "CIGRE TB 880 Fig. 29 item 7, Tables 6-7 and 6-13 (57.1 mm)"
+  - name: scpe_sheath
+    layer_type: cylindrical_offset
+    material: tb880_semicon
+    n_cores: 3
+    r_offset_m: 0.0364
+    r_inner_m: 0.02855
+    r_outer_m: 0.03105
+    structural: false
+    source: "CIGRE TB 880 Fig. 29 item 8, Table 6-13 (62.1 mm)"
+  - name: profile_fillers
+    layer_type: cylindrical
+    material: tb880_pp_yarn
+    r_inner_m: 0.0
+    r_outer_m: 0.06745
+    structural: false
+    source: "CIGRE TB 880 Fig. 29 item 9 (134.9 mm after cabling), Table 6-13"
+  - name: binder_and_bedding
+    layer_type: cylindrical
+    material: tb880_pp_yarn
+    r_inner_m: 0.06745
+    r_outer_m: 0.06865
+    structural: false
+    notes: "Binding tape (135.3 mm) and PP yarn bedding (137.3 mm), one resistivity"
+    source: "CIGRE TB 880 Fig. 29 items 10 and 11, Table 6-13"
+  - name: armour
+    layer_type: helical
+    material: tb880_swa
+    n_wires: 71
+    d_wire_m: 0.006
+    r_helix_m: 0.07165
+    lay_angle_deg: 14.1559
+    lay_direction: left_hand
+    notes: "71 x 6.0 mm galvanised steel wires, mean diameter 143.3 mm, lay 1785 mm (atan(pi 143.3 / 1785)); hand not given"
+    source: "CIGRE TB 880 Fig. 29 item 12, Table 6-9"
+  - name: serving
+    layer_type: cylindrical
+    material: tb880_pp_yarn
+    construction: serving
+    r_inner_m: 0.07465
+    r_outer_m: 0.07765
+    structural: false
+    source: "CIGRE TB 880 Fig. 29 item 13, Table 6-15 (3 mm over 149.3 mm; OD 155.3 mm)"
+aggregate_properties:
+  OD_mm: 155.3
