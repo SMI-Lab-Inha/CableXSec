@@ -41,6 +41,9 @@ The gates ran one process at a time on a machine that was also running other sol
 | Validation report (`validation/scripts/run_validation.py --check`, Python 3.11 and 3.12) | the committed report is current in both environments; 73 rows: 50 pass, 7 fail (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID, SV11-PLANE, SV11-GJ; registered targets unchanged), 13 stated without a target (info), 1 partial (BM5), 1 not comparable (HU-uniform), 1 not validated (BM4); taxonomy 1356 `analytical_sanity`, 105 `independent_method`, 62 `full_scale` tests. The script exits with status 1 while registered FAIL rows exist, as in CI |
 | Sphinx documentation (`-W --keep-going`), Python 3.12 | built with no warnings |
 | Release-tree audit (`release/audit_release_tree.py --tree .` and `--archive-ref HEAD`) | passed |
+| Release metadata (`release/check_release_metadata.py`) | passed |
+| Python distributions (`python -m build` with `SOURCE_DATE_EPOCH` set, `twine check`) | sdist and wheel pass; both carry LICENSE and NOTICE; the wheel holds only `cablexsec` and its metadata |
+| Wheel in a new conda environment (Python 3.12), sdist in another (Python 3.11), each with the `fast` extra | in both: `cablexsec` imported from the environment, not the source tree; `release/smoke_test_wheel.py`; `cablexsec-batch --help`; the README quick start, with output identical to the README (apart from Windows line ends); all twelve examples, the four tutorial and the ten how-to scripts of the manual from a separate folder that holds their data but no source |
 
 Against 0.2.1, the new rows are TB880-C2 and TB880-C8 (pass), and SV11-LK, SV11-SIDE, SV11-SUB,
 SV11-NORM and SK23-T1 (info). No existing row changes status.
