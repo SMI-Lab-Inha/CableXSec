@@ -86,7 +86,7 @@ Every row is computed from published data or closed-form references in this repo
 
 ## Test taxonomy (full gate suite)
 
-- analytical_sanity: `1347 passed`
+- analytical_sanity: `1356 passed`
 - independent_method: `105 passed`
 - full_scale: `62 passed`
 

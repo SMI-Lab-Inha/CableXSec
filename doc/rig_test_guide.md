@@ -314,6 +314,54 @@ blocks the `P_max` checks, and a withheld armour blocks the `P_a` checks.
 Each `SpecimenCheck` holds the requirement, the clause, the required and the
 actual length, `mandatory` and `passed`.
 
+### Block programme of the test (CIGRE TB 862)
+
+`cx.BlockProgramme` holds the blocks of a full-scale fatigue test (TB 862
+6.3.4): each `cx.FatigueTestBlock(n_cycles, tension_N, curvature_range_1_m,
+damage_per_cycle, label)` gives its test cycles, constant tension, curvature
+range and the damage of one cycle from the same fatigue calculation as the
+service analysis (TB 862 6.3.4.1).
+
+```python
+blocks = [
+    cx.FatigueTestBlock(973_459, 80e3, 0.029, 4.58e-12, label="1"),
+    cx.FatigueTestBlock(122_231, 80e3, 0.085, 9.90e-10, label="3"),
+    cx.FatigueTestBlock(61, 110e3, 0.341, 1.11e-6, label="8"),
+]
+programme = cx.BlockProgramme(tuple(blocks))
+programme.total_damage, programme.damage_shares
+programme.check(2.85e-4, service_mean_tension_N=10e3)  # Table 6-4
+sequence = programme.test_sequence()  # 6.3.4.3: 1A, 3A, 8A, 1B, 3B, 8B
+rig = cx.RigProtocol.blocks(programme.to_rig_blocks(simulated_cycles=2))
+```
+
+- `check(service_damage, service_mean_tension_N=...)` returns the
+  requirements of TB 862 Table 6-4 that the programme can check by itself:
+  accumulated test damage at least the service damage (a safety factor is a
+  matter of agreement; include it in `service_damage`), and every block's
+  tension at least the service mean tension. Compare `damage_shares` with
+  the service damage distribution for the third requirement.
+- `test_sequence()` applies the switching of TB 862 6.3.4.3: a block with more
+  than 1 % of all cycles is not run in one row, and at most half of a block's
+  cycles is applied before switching. Each block is cut into
+  `ceil(1/max_fraction)` parts, ordered so that no two parts of one block
+  follow each other (with equal part counts: the rounds of TB 862 Table D.3).
+  A programme whose largest block cannot be separated by the others (one
+  block alone, or three parts against one other part) raises an error, since
+  no sequence meets 6.3.4.3.
+  `rounding="exact"` (default) keeps the cycles of every block, so a part of
+  an odd block can be one cycle over half; `rounding="up"` gives every part
+  `ceil(n/parts)` cycles, as Table D.3 does.
+- `to_rig_blocks()` gives `RigBlock`s of amplitude `range/2` for the rig
+  simulation above.
+
+TB 862 Tables D.1 to D.3 are the regression cases
+(`tests/test_block_programme.py`). Table D.3 prints 6.05e-4 for the damage of
+blocks 3A and 3B; 61 116 cycles at 9.90e-10 give 6.05e-5, which its total
+4.68e-4 uses. Its Appendix D.3 states a service mean tension of 82 kN at the
+bend stiffener but runs the blocks of Table D.2 at 80 kN, so the strict
+tension check does not pass on its own example.
+
 ## 6. Limits
 
 - Clamp model:
