@@ -56,6 +56,11 @@ from cablexsec.analysis.bending_law import (
     SlipScaleTable,
     export_bending_law,
 )
+from cablexsec.analysis.block_programme import (
+    BlockProgramme,
+    FatigueTestBlock,
+    ProgrammeCheck,
+)
 from cablexsec.analysis.capacity_check import (
     ISO_13628_5_UTILISATION_FACTORS,
     CapacityCheckResult,
@@ -490,6 +495,9 @@ __all__ = [
     "SpecimenCheck",
     "component_pitches",
     "tb862_specimen_checks",
+    "BlockProgramme",
+    "FatigueTestBlock",
+    "ProgrammeCheck",
     # bending-test arrangements (gap T1)
     "simulate_bending_test",
     "BendingProtocol",
