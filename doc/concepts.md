@@ -384,7 +384,7 @@ The usual workflow runs in one direction:
 
 1. Run the global analysis and write the history at the sections of interest.
 2. Read each section into a `LoadCaseSeries` with `cx.read_time_history_csv`,
-   `cx.read_riflex_ascii`, or `cx.read_cabledyn_sections` followed by
+   `cx.read_ascii_columns`, or `cx.read_cabledyn_sections` followed by
    `.histories[name].to_load_case_series(area)`.
 3. Compute the stress and damage at the fixed material points with
    `cx.fatigue_from_series` or `cx.compute_fatigue`.

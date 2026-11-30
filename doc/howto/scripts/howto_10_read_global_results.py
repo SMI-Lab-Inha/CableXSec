@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jae Hoon Seo, SMI Lab, Inha University
-"""How-to 10: read CableDyn and RIFLEX ASCII results into load series.
+"""How-to 10: read CableDyn results and an ASCII column file into load series.
 
 Uses the files under ``tests/data`` of a source checkout:
 
@@ -36,9 +36,9 @@ for name, history in read.histories.items():
         f"|kappa| max {np.hypot(kx, ky).max():.4f} 1/m"
     )
 
-# RIFLEX ASCII: positional columns; declare the tension and curvature basis.
-series = cx.read_riflex_ascii(
-    DATA / "histories" / "synthetic_riflex.asc",
+# Whitespace-column ASCII: positional columns; declare the tension and curvature basis.
+series = cx.read_ascii_columns(
+    DATA / "histories" / "synthetic_columns.asc",
     time_col=1,
     curvature_x_col=2,
     tension_col=3,
@@ -47,7 +47,7 @@ series = cx.read_riflex_ascii(
     curvature_convention="strain_gradient",
 )
 print(
-    f"riflex   {series.time_s.size} samples, {series.time_s[-1]:.1f} s, "
+    f"columns  {series.time_s.size} samples, {series.time_s[-1]:.1f} s, "
     f"{series.tension_kind} tension {series.tension_N.mean() / 1e3:.2f} kN mean, "
     f"kappa_x {series.curvature_x_1_m.min():.4f} to "
     f"{series.curvature_x_1_m.max():.4f} 1/m"

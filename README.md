@@ -14,8 +14,8 @@ moment–curvature response that follows, the stress of every wire and component
 material points, the contact pressures that set the friction, the temperatures, and the fatigue
 damage of the armour, the conductor and the metallic sheaths.
 
-It reads the results of global analyses (CableDyn, RIFLEX, and time-history CSV exports such as
-those of OrcaFlex) and turns them into local stresses and damage, and it exports a hysteretic
+It reads the results of global analyses (CableDyn runs and time-history CSV exports such
+as those of OrcaFlex) and turns them into local stresses and damage, and it exports a hysteretic
 bending law for use in global analysis. The
 current release is `v0.2.1`; interfaces are versioned and may change before `1.0.0`.
 

@@ -5,7 +5,7 @@
 Convention (right-handed; checked against a global line model, 17 October 2026).
 The material frame (x, y, s) is right-handed, with s along the tangent t
 from End A to End B. Global codes (``x/y curvature`` and ``x/y bend
-moment`` exports, CableDyn, a RIFLEX rotation export) report the
+moment`` exports, CableDyn, a rotation column export) report the
 rotation-curvature vector ``kappa = t x dt/ds`` on (x, y). A fibre at
 (x, y) = r (cos phi, sin phi) then has axial strain::
 

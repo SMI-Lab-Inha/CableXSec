@@ -303,10 +303,10 @@ exceeds one even at the reference temperature.
 
 ## Global analysis results
 
-### Reading CableDyn and RIFLEX results
+### Reading CableDyn results and ASCII column files
 
-**Goal:** load series at named sections of a CableDyn run and from a RIFLEX
-ASCII time history.
+**Goal:** load series at named sections of a CableDyn run and from a
+whitespace-column ASCII time history.
 
 ```{literalinclude} howto/scripts/howto_10_read_global_results.py
 :language: python
@@ -318,12 +318,12 @@ ASCII time history.
 curvature from tangent channels
 hangoff  201 samples, dt 0.1 s, Te mean 9.28 kN, true mean 6.40 kN, |kappa| max 0.0084 1/m
 sag      201 samples, dt 0.1 s, Te mean 1.33 kN, true mean -11.61 kN, |kappa| max 0.0990 1/m
-riflex   240 samples, 59.8 s, effective tension 65.25 kN mean, kappa_x -0.0155 to 0.0156 1/m
+columns  240 samples, 59.8 s, effective tension 65.25 kN mean, kappa_x -0.0155 to 0.0156 1/m
 ```
 
 The true wall force is the {term}`effective tension` less the hydrostatic pressure
 times the outer area. At the sag bend it is compressive while the effective
-tension is positive. RIFLEX columns are positional, so declare the tension
+tension is positive. ASCII columns are positional, so declare the tension
 kind and the curvature convention, and convert effective tension with
 `with_true_tension` before fatigue. The
 [global–local guide](global_local_guide.md) covers both readers.
