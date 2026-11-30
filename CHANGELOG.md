@@ -10,6 +10,16 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ### Added
 
+- `ThermalResult.resistances`: the `T1`, `T2`, `T3` and `T4` of IEC 60287-1-1 Formula (1) that
+  `compute_thermal` used, split at the innermost armour (`T2` counts a per-core jacket `1/n`, as
+  CIGRE TB 880 Guidance Point 45 does).
+- Rows TB880-C2 and TB880-C8 (registered before the first run): CIGRE TB 880 (2022) Case studies
+  2 (3x630 mm2 18/30 kV, lead sheaths, steel wire armour) and 8 (3x1000 mm2 220 kV, lead sheaths,
+  stainless armour) against `compute_thermal`, from cables built on the brochure's datasheets
+  (`tests/data/tb880/`). `T1`, `T3`, `y_s`, `y_p` and `lambda1'` agree to the printed digits and
+  `W_d` by +0.136 % (TB 880's `eps0 = 1e-9/(36 pi)` against IEC's 8.854e-12); `T2` (-5.1 %, +0.43
+  %) and the ratings at 90 degC with TB 880's loss factors (841.50 A against 838.34 A, 1134.95 A
+  against 1134.82 A) are stated.
 - Reported rows SV11-LK, SV11-SIDE, SV11-SUB and SV11-NORM (registered before the runs): what
   the SV11 measurements are. Lukassen's (2019) thesis plots both narrow sides of the tendon at
   stations 3.1-3.5 for LC 14 (digitised from the native PDF paths,
@@ -91,6 +101,10 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ### Fixed
 
+- The sheath reactance of the IEC 60287-1-1 5.3.2 route (SL-type cores, unarmoured or under
+  non-magnetic armour) now carries the lay-up factor `C_LL`, as Annex A gives it to any per-metre
+  property of laid-up cores and as 5.3.11 and CIGRE TB 880 Case study 8 apply it; `R_s` already
+  did. TB 880 Case 8 read `lambda1'` 2.2 % low without it.
 - Every public function of the submodules that takes a cable now reads the cable's own
   materials when it is called directly, as the functions of `cablexsec` and
   `cablexsec.api` already did. Before, `xi_for_layer`, `yun_shear_stack`, `ei_min_slip`
