@@ -1449,6 +1449,47 @@ def _zeidan_rows() -> list[Row]:
     return rows
 
 
+def _tb880_rows() -> list[Row]:
+    """Rows TB880-C2 and TB880-C8: CIGRE TB 880 (2022) Case studies 2 and 8
+    against compute_thermal (registered targets in doc/benchmarks.md;
+    check_tb880.py)."""
+    import check_tb880 as tb  # noqa: PLC0415
+
+    rows: list[Row] = []
+    for case, title in zip(
+        tb.CASES,
+        (
+            "CIGRE TB 880 Case study 2, 3x630 mm2 18/30 kV array cable (lead "
+            "sheaths, galvanised steel wire armour)",
+            "CIGRE TB 880 Case study 8, 3x1000 mm2 220 kV export cable (lead "
+            "sheaths, stainless steel wire armour)",
+        ),
+        strict=True,
+    ):
+        out = tb.evaluate(case)
+
+        def p(key: str, out: dict[str, float | bool] = out) -> str:
+            return f"{float(out[key]) * 100:+.4f}%"
+
+        rows.append(
+            Row(
+                "2",
+                f"TB880-{case.key}",
+                f"{title}: T1, T3, y_s, W_d on the datasheet geometry; y_p and "
+                "lambda1' in the spacing TB 880 uses (cores touching), with its "
+                "GP 25 factor on y_s + y_p; T2 stated",
+                "T1, T3, y_s, y_p, W_d within 0.5%; lambda1' within 1%",
+                f"T1 {p('T1')}, T3 {p('T3')}, y_s {p('y_s')}, W_d {p('W_d')} "
+                f"(TB 880 eps0 1e-9/36pi, IEC 8.854e-12), y_p {p('y_p')}, lambda1' "
+                f"{p('lambda1_circ')}; T2 {p('T2')} (stated); rating at 90 °C with "
+                f"TB 880's loss factors {float(out['rating_tb_A']):.2f} A vs "
+                f"{case.current_amps:.2f} A, IEC defaults {float(out['rating_iec_A']):.2f} A",
+                "PASS" if out["pass"] else "FAIL",
+            )
+        )
+    return rows
+
+
 def _rows() -> list[Row]:
     rows: list[Row] = _normal_state_rows()
     menard = cx.load_cable(cx.menard2023_yaml_path(), geometry_override=None)
@@ -2308,6 +2349,7 @@ def _rows() -> list[Row]:
             "PARTIAL (cited network)",
         )
     )
+    rows.extend(_tb880_rows())
 
     rows.append(
         Row(

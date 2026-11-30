@@ -80,12 +80,14 @@ Every row is computed from published data or closed-form references in this repo
 | 2 | DAI18-T1 | Dai et al. (2018) Test 1 loops vs spring-slider with the printed mu_s/mu_d, stick_time_s = 0 and each loop's stick slope (last 0.5 mm before each reversal excluded): peak and dynamic level (+x/-x stroke), stroke work; decay and peak position, Tests 1 and 3 | stated, not gated | 8 MPa: peak -1.8/-0.8%, level +0.1/+4.7%, work -2.6%; 4 MPa: peak -0.4/+0.6%, level -1.0/+6.6%, work -1.9%; 1 MPa: peak +1.0/+0.2%, level -3.3/+12.3%, work -2.1%; decay to 10% of peak-level 0.6-2.3 mm (model: one step); peak 1.4-2.5x the slider's elastic travel from the reversal | INFO |
 | 2 | DAI18-T3 | Dai et al. (2018) Test 3 (4 MPa, groove track, 0.01-0.2 Hz) vs the rate-independent spring-slider with the 0.01 Hz peak and level | stated, not gated | dynamic level vs 0.01 Hz -3.5, -2.4, +0.3% at 0.05/0.1/0.2 Hz (model 0); static peak +10.6% at 0.2 Hz (model 0: no rate term on mu_s); 0.2 Hz peak error -7.9/-11.4%; work -5.4 to -0.9% | INFO |
 | 2 | BM5 | Poradowski (2025) 220 kV conductor temperature (cited tabulated T-network; R0 [IEC60228], λ1' IEC 5.3.2) | ≤ 90 °C (λ1″ = 0, IEC) | 85.8 °C with λ1″ = 0; 90.9 °C with the CIGRE TB 880 GP 6/31 eddy loss (FEM 89.62 / IEC 90). Not from compute_thermal(cable): the packaged cable is a single-core-equivalent stack of a three-core cable | PARTIAL (cited network) |
+| 2 | TB880-C2 | CIGRE TB 880 Case study 2, 3x630 mm2 18/30 kV array cable (lead sheaths, galvanised steel wire armour): T1, T3, y_s, W_d on the datasheet geometry; y_p and lambda1' in the spacing TB 880 uses (cores touching), with its GP 25 factor on y_s + y_p; T2 stated | T1, T3, y_s, y_p, W_d within 0.5%; lambda1' within 1% | T1 +0.0000%, T3 +0.0000%, y_s +0.0000%, W_d +0.1364% (TB 880 eps0 1e-9/36pi, IEC 8.854e-12), y_p +0.0000%, lambda1' +0.0000%; T2 -5.1137% (stated); rating at 90 °C with TB 880's loss factors 841.50 A vs 838.34 A, IEC defaults 864.29 A | PASS |
+| 2 | TB880-C8 | CIGRE TB 880 Case study 8, 3x1000 mm2 220 kV export cable (lead sheaths, stainless steel wire armour): T1, T3, y_s, W_d on the datasheet geometry; y_p and lambda1' in the spacing TB 880 uses (cores touching), with its GP 25 factor on y_s + y_p; T2 stated | T1, T3, y_s, y_p, W_d within 0.5%; lambda1' within 1% | T1 -0.0000%, T3 -0.0000%, y_s +0.0000%, W_d +0.1364% (TB 880 eps0 1e-9/36pi, IEC 8.854e-12), y_p -0.0000%, lambda1' +0.0001%; T2 +0.4265% (stated); rating at 90 °C with TB 880's loss factors 1134.95 A vs 1134.82 A, IEC defaults 1168.86 A | PASS |
 | 2 | BM4 | Saevik-Bruaseth EA population; no-radial-interaction bound | mean model/measured < 1.25 | mean ratio about 1.45; U1 > 2.0 | NOT VALIDATED (negative finding; radial interaction missing) |
 
 ## Test taxonomy (full gate suite)
 
 - analytical_sanity: `1347 passed`
-- independent_method: `93 passed`
+- independent_method: `105 passed`
 - full_scale: `62 passed`
 
 Run `pytest -m <marker>` to reproduce each group.
