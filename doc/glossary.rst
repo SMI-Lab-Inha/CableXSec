@@ -942,11 +942,6 @@ Terms and abbreviations
       A clamping basis or cable label for a value chosen to be typical, not taken from a
       particular cable, for example the 2.0 MPa ``P0`` of the 33 kV templates.
 
-   RIFLEX
-      A global analysis program for slender marine structures. :func:`~cablexsec.read_riflex_ascii`
-      reads its ASCII time histories, with positional columns and a declared tension kind and
-      curvature convention.
-
    rig test
       A combined tension and cyclic bending test of a specimen clamped at both ends.
       :func:`~cablexsec.simulate_rig_test` predicts the armour strain-gauge readings, including

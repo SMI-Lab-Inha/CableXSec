@@ -100,6 +100,14 @@ verification gates and active limitations. Read it.
   screens, which 4.1.2.2.4 treats as belted. (The SL-type route, with the
   filler geometric factor, and transient heat transfer through the IEC 60287
   ladder are available, Section 7.3.)
+- Accuracy of the single-core-equivalent ladder for three-core cables. IEC
+  60287 treats a three-core cable as one radial (1-D) ladder with isothermal
+  sheaths. Against 2-D finite-element models at constant losses,
+  Chatzipetros and Pilgrim (2018, IEEE Trans. Power Delivery 33(4),
+  doi:10.1109/TPWRD.2017.2770321) found that it underestimates the conductor temperature by up to 8 °C for
+  SL-type lead-sheathed cables (Table I) and by 4.9 to 5.9 °C for cables with
+  aluminium or copper foil screens (Table II). The ladder here follows IEC and
+  inherits this error; their modified geometric factors are not implemented.
 - The slip-branch bending stiffness of a compact, solid-filler three-core
   cable (known limitation, gap G8; [benchmarks.md](benchmarks.md), "Known
   limitation: slip-branch stiffness of compact sections").
@@ -369,7 +377,7 @@ read-only snapshots; edit with `dataclasses.replace`.
   curvature (k_x, k_y), fibre strain `k_x*y - k_y*x` (checked against a
   global line model: a hogging cantilever root, (0, +k), is in tension at
   φ = 180°, a sag bend, (0, −k), at φ = 0). The readers (`read_time_history_csv`,
-  CableDyn `strain_gradient()`, RIFLEX
+  CableDyn `strain_gradient()`, `read_ascii_columns`
   `curvature_convention="rotation"`) convert it to the gradient
   `(-y curvature, x curvature)`; bend moments map to `(-M_y, M_x)`
   (`cablexsec.mechanics.section_conventions`). `curvature_map="paper_r2"`
@@ -399,7 +407,7 @@ Readers:
 | Function | Source | Notes |
 | --- | --- | --- |
 | `read_time_history_csv(path, ...)` | Time-history CSV export | Whole words of the heading, case-insensitive, exact heading first; must match one column; magnitude headings refused for curvature; row length checked. Defaults: `x curvature`, `y curvature`, `Wall tension` (kN, scale 1e3), strain in percent (scale 0.01) |
-| `read_riflex_ascii(path, ...)` | RIFLEX ASCII | Positional columns; declare `tension_kind` and `curvature_convention` |
+| `read_ascii_columns(path, ...)` | Whitespace-column ASCII | Positional columns; declare `tension_kind` and `curvature_convention` |
 | `read_cabledyn_sections(out_root, deck, sections, ...)` | CableDyn driver or OpenFAST module files | Returns `CableDynSectionHistory` per section; curvature vector reconstructed from tangent channels or positions; `.to_load_case_series(A_o)` gives the true-force series |
 | `read_series_csv` / `write_series_csv` | Canonical CSV | Round trip preserves kinds |
 | `jonswap_series(...)` | Synthetic | For demonstrations and tests only |
@@ -1300,8 +1308,10 @@ in IEC), and the dielectric loss from the `U0` of the insulation's
 as CIGRE TB 880 does; a metal tape over the wires is left out (TB 880
 Guidance Point 29). A single-core cable gets no proximity or sheath loss (they
 depend on the circuit): pass `y_p` and `lambda1`. `result.losses` holds the
-values used and the provenance their basis. The section state applies each layer's free
-thermal strain and the registered polymer E(T) laws within their source
+values used and the provenance their basis. The ladder is the IEC
+single-core-equivalent model, which can read a three-core cable's conductor
+temperature up to 8 °C low (Chatzipetros and Pilgrim 2018; Section 2). The
+section state applies each layer's free thermal strain and the registered polymer E(T) laws within their source
 ranges, with one temperature per annulus; `temperature_C=` (a value or a
 mapping covering every layer) replaces the profile. On this path `sigma_A_Pa`
 already contains the thermal stress and `sigma_T_Pa` is zero. Do not combine it
@@ -1543,7 +1553,7 @@ strain-life route (`method="strain_life"`, Section 13.3) accepts it.
 
 ### 8.1 Capacity check of global time series
 
-A global history (time-history CSV, RIFLEX or CableDyn) is placed sample by sample on
+A global history (time-history CSV, ASCII columns or CableDyn) is placed sample by sample on
 the tension–curvature envelope: a utilisation time series against the capacity
 curve and its statistical extreme (utilisation levels as in Skeie et al. 2012,
 Fig. 11).

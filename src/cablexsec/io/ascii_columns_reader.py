@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jae Hoon Seo, SMI Lab, Inha University
-r"""RIFLEX ASCII results reader.
+r"""Whitespace-column ASCII time-history reader.
 
-Reads a **RIFLEX whitespace-delimited ASCII time-history** (the column dump from
-a RIFLEX dynamic run: optional ``#``/``%`` comment lines, then one whitespace-
-separated row per time sample) into a
+Reads a **whitespace-delimited ASCII time history** (optional ``#``, ``%`` or
+``!`` comment lines, then one whitespace-separated row per time sample) into a
 :class:`~cablexsec.io.series.LoadCaseSeries`. Columns are selected by
-**1-based index** (RIFLEX ASCII dumps are positional and rarely carry a usable
-header), with unit scales to convert to ``1/m`` and ``N``.
+**1-based index** (column dumps are positional and rarely carry a usable
+header), with unit scales to convert to ``1/m`` and ``N``. The reader assumes
+no particular program's layout: the caller declares the columns, units,
+tension kind and curvature convention.
 
 Like the time-history CSV reader this is gated by the L6 known-answer test against a
 synthetic fixture; it carries its data-origin and unit caveats in provenance.
@@ -28,10 +29,10 @@ from cablexsec.provenance import Provenance
 
 FloatArray = NDArray[np.float64]
 
-__all__ = ["read_riflex_ascii"]
+__all__ = ["read_ascii_columns"]
 
 
-def read_riflex_ascii(
+def read_ascii_columns(
     path: str | Path,
     *,
     time_col: int = 1,
@@ -45,12 +46,12 @@ def read_riflex_ascii(
     tension_kind: Literal["true", "effective", "unspecified"] = "unspecified",
     curvature_convention: Literal["strain_gradient", "rotation"] = "strain_gradient",
 ) -> LoadCaseSeries:
-    r"""Read a RIFLEX ASCII time-history into a :class:`LoadCaseSeries`.
+    r"""Read a whitespace-column ASCII time history into a :class:`LoadCaseSeries`.
 
     Parameters
     ----------
     path : str or pathlib.Path
-        RIFLEX ASCII results file.
+        Whitespace-column ASCII file.
     time_col, curvature_x_col, tension_col : int
         **1-based** column indices of the required quantities.
     curvature_y_col, temperature_col : int or None, optional
@@ -75,7 +76,7 @@ def read_riflex_ascii(
     """
     p = Path(path)
     if not p.is_file():
-        raise FileNotFoundError(f"RIFLEX ASCII not found: {p}")
+        raise FileNotFoundError(f"ASCII column file not found: {p}")
     if curvature_convention not in ("strain_gradient", "rotation"):
         raise CableSchemaError("declare rotation or strain_gradient curvature")
 
@@ -140,7 +141,7 @@ def read_riflex_ascii(
         tension_kind=tension_kind,
         source=p.name,
         provenance=Provenance(
-            method="RIFLEX ASCII time-history reader (positional columns)",
+            method="whitespace-column ASCII time-history reader (positional columns)",
             citations=(),
             gates=(
                 "known-answer rainflow gate vs a synthetic fixture (L6.1)",
@@ -148,9 +149,9 @@ def read_riflex_ascii(
             ),
             limitations=(
                 "positional 1-based columns — verify the *_col indices match the "
-                "RIFLEX dump layout",
+                "file layout",
                 "column units are taken from the scale arguments (->1/m, ->N)",
-                "data origin is the upstream RIFLEX model",
+                "data origin is the upstream global model",
             ),
         ),
     )
