@@ -1595,20 +1595,16 @@ def _iec_resistances(
     """``T1``, ``T2``, ``T3`` of [IEC60287-1-1] Formula (1) from the ladder.
 
     The per-core equivalents of :func:`_layer_heat_flows` (a cable-level
-    annulus counts once per cable, a per-core annulus ``1/n`` outside ``T1``),
-    with ``T2`` and ``T3`` split at the inner radius of the innermost
-    structural armour (cable axis). Without such an armour ``T3`` is zero.
+    annulus counts once per cable, a per-core annulus ``1/n`` outside ``T1``).
+    Outside ``T1`` a cable-level annulus outside ``k`` of ``m`` structural
+    armour layers carries the share ``s = k/m`` of the armour loss in the
+    solver; its resistance goes ``(1 - s)`` to ``T2`` and ``s`` to ``T3``, so
+    that Formula (1) with these values reproduces the ladder for any
+    ``lambda2`` (the split depends on the geometry only). Per-core annuli and
+    those inside every armour (``s = 0``) are ``T2``; those outside every
+    armour (``s = 1``) are ``T3``. Without a structural armour ``T3`` is zero.
     """
-    armour = [a for a in cable.helical_layers if a.structural and a.r_helix_m]
-    r_arm = (
-        min(
-            float(a.r_helix_m or 0.0)
-            - 0.5 * float(getattr(a, "wire_thickness_m", None) or a.d_wire_m or 0.0)
-            for a in armour
-        )
-        if armour
-        else math.inf
-    )
+    radii = _armour_radii(cable)
     n = float(geo.n)
     t1 = t2 = t3 = 0.0
     for annulus, inner in zip(geo.path, geo.in_t1, strict=True):
@@ -1621,10 +1617,14 @@ def _iec_resistances(
             mult = 1.0 if inner else n
         if inner:
             t1 += mult * r_i
-        elif annulus.per_core or annulus.layer.r_inner_m < r_arm - _RADIUS_TOL_M:
-            t2 += mult * r_i / n
-        else:
-            t3 += mult * r_i / n
+            continue
+        share = 0.0
+        if radii and not annulus.per_core:
+            share = sum(
+                1.0 for r_a in radii if r_a <= annulus.layer.r_inner_m + 1e-12
+            ) / len(radii)
+        t2 += (1.0 - share) * mult * r_i / n
+        t3 += share * mult * r_i / n
     return t1, t2, t3
 
 

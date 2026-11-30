@@ -138,3 +138,30 @@ def test_sheath_reactance_carries_the_lay_factor_without_magnetic_armour() -> No
     note = next(x for x in res.provenance.limitations if "lambda1'" in x)
     assert "X times C_LL" in note
     assert res.losses["lambda1"] == pytest.approx(case.lambda1_circ, rel=2e-5)
+
+
+def test_resistances_reproduce_two_armour_cable_with_armour_loss() -> None:
+    # 2026-11-30 (PR #69 review): with two armour layers the bedding between
+    # them carries half the armour loss; Formula (1) with the returned T1-T4
+    # must still reproduce the ladder for a nonzero lambda2.
+    cable = cx.load_cable(cx.iea_task49_66kv_yaml_path(), geometry_override=None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = compute_thermal(
+            cable, 800.0, 630e-6, T4_external_Km_W=0.5, ambient_C=15.0, lambda2=0.3
+        )
+    r = res.resistances
+    assert r is not None and res.losses is not None
+    theta = iec_conductor_temperature(
+        r["T1_Km_W"],
+        r["T2_Km_W"],
+        r["T3_Km_W"],
+        r["T4_Km_W"],
+        W_c=res.losses["W_c_W_m"],
+        W_d=res.losses["W_d_W_m"],
+        lambda1=res.losses["lambda1"],
+        lambda2=res.losses["lambda2"],
+        n_conductors=3,
+        T_ambient_C=15.0,
+    )
+    assert theta == pytest.approx(res.T_conductor_C, rel=1e-12)
