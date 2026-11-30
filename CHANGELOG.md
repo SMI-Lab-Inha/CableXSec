@@ -45,6 +45,11 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ### Changed
 
+- `read_riflex_ascii` is renamed `read_ascii_columns` (module `cablexsec.io.ascii_columns_reader`,
+  breaking). It reads whitespace-separated columns by position and was never checked against
+  output of the program it was named after, so the docs, the how-to and the provenance no longer
+  name one. Its arguments and results are unchanged.
+
 - The thermal ladder follows IEC 60287-1-1:2023 and IEC 60287-2-1:2023, and the loss terms
   are computed from the cable unless given (they defaulted to zero, which put the conductor
   loss of a 630 mm² three-core cable about 9 % low, and more with its sheath loss):
@@ -96,6 +101,11 @@ All notable changes to CableXSec are recorded in this file. The format follows
   now checks every module.
 
 ### Documentation
+
+- The thermal docs state the accuracy limit of the IEC single-core-equivalent ladder for
+  three-core cables: against 2-D finite-element models, Chatzipetros and Pilgrim (2018) found
+  it reads the conductor temperature up to 8 °C low for SL-type lead sheaths and 4.9 to 5.9 °C
+  low for foil screens.
 
 - The thermal modules and guides cite the 2023 editions of IEC 60287-1-1, IEC 60287-2-1 and
   IEC 60228 by clause and drop the notes that the standards were not held. They state that a

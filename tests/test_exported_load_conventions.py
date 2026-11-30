@@ -161,9 +161,9 @@ def test_invalid_unit_multiplier_is_rejected(tmp_path, name, value):
 
 
 def test_positional_reader_preserves_declared_force_and_curvature_convention(tmp_path):
-    path = tmp_path / "riflex.asc"
+    path = tmp_path / "columns.asc"
     path.write_text("0 0.01 -0.02 20000\n1 -0.03 0.04 60000\n")
-    result = cx.read_riflex_ascii(
+    result = cx.read_ascii_columns(
         path,
         curvature_y_col=3,
         tension_col=4,

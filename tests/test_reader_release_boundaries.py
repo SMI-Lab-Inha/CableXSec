@@ -9,7 +9,7 @@ import cablexsec as cx
 
 
 @pytest.mark.parametrize(
-    "reader", [cx.read_time_history_csv, cx.read_riflex_ascii, cx.read_series_csv]
+    "reader", [cx.read_time_history_csv, cx.read_ascii_columns, cx.read_series_csv]
 )
 def test_missing_exchange_file(reader, tmp_path):
     with pytest.raises(FileNotFoundError):
@@ -57,11 +57,11 @@ def test_bad_time_history_csv(tmp_path, body, kwargs, match):
         ("0 0 1\n", {"curvature_convention": "bad"}, "declare"),
     ],
 )
-def test_bad_riflex_ascii(tmp_path, body, kwargs, match):
+def test_bad_ascii_columns(tmp_path, body, kwargs, match):
     path = tmp_path / "export.txt"
     path.write_text(body)
     with pytest.raises(cx.CableSchemaError, match=match):
-        cx.read_riflex_ascii(path, **kwargs)
+        cx.read_ascii_columns(path, **kwargs)
 
 
 _HEADER = "Time,x curvature,y curvature,Wall tension"
@@ -119,14 +119,14 @@ def test_series_csv_accepts_byte_order_mark_and_refuses_repeated_columns(tmp_pat
         ({"tension_col": 2.0}, "1-based integers"),
     ],
 )
-def test_riflex_column_indices_checked_before_reading(tmp_path, kwargs, match):
-    path = tmp_path / "riflex.asc"
+def test_ascii_column_indices_checked_before_reading(tmp_path, kwargs, match):
+    path = tmp_path / "columns.asc"
     path.write_text("0.0 0.01 5e4\n0.1 0.02 5e4\n")
     with pytest.raises(cx.CableSchemaError, match=match):
-        cx.read_riflex_ascii(path, **kwargs)
+        cx.read_ascii_columns(path, **kwargs)
 
 
-def test_riflex_reads_windows_1252_comment(tmp_path):
-    path = tmp_path / "riflex.asc"
+def test_ascii_columns_reads_windows_1252_comment(tmp_path):
+    path = tmp_path / "columns.asc"
     path.write_bytes("# angle (\xb0)\n0.0 0.01 5e4\n0.1 0.02 5e4\n".encode("cp1252"))
-    np.testing.assert_allclose(cx.read_riflex_ascii(path).time_s, [0.0, 0.1])
+    np.testing.assert_allclose(cx.read_ascii_columns(path).time_s, [0.0, 0.1])

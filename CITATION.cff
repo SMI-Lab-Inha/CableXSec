@@ -12,7 +12,7 @@ abstract: >-
   hysteretic moment-curvature response of helical armour with frictional slip,
   wire and component stresses, contact pressures and slip, temperatures, and
   fatigue damage at fixed material points of every wire. It reads global
-  results of CableDyn, RIFLEX and CSV exports and turns them into fatigue damage
+  results of CableDyn and CSV exports and turns them into fatigue damage
   of the armour, the conductor and the sheaths.
 authors:
   - family-names: Seo

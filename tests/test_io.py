@@ -7,7 +7,7 @@ cannot silently corrupt a fatigue number:
 
 * a zero-curvature, constant-amplitude tension history makes σ_total = σ_A only
   (σ_B = σ_f = 0), so the per-wire Miner damage is closed-form; the CSV/
-  RIFLEX reader path must recover it to < 1e-10;
+  ASCII-column reader path must recover it to < 1e-10;
 * write → read round-trips the canonical exchange CSV bit-for-bit, and the
   fatigue result through the reader equals the in-memory result exactly;
 * the JONSWAP generator is deterministic and hits its target RMS.
@@ -151,14 +151,14 @@ def test_temperature_history_maps_into_fatigue_sigma_T() -> None:
     assert any("temperature_C mapped" in x for x in hot_res.provenance.limitations)
 
 
-def test_riflex_reader_positional_columns(tmp_path) -> None:
-    """RIFLEX positional ASCII reads back the exact arrays (with comments)."""
-    asc = tmp_path / "riflex.asc"
-    rows = ["# RIFLEX dynamic results", "# time  curv_x  tension"]
+def test_ascii_columns_reader_positional_columns(tmp_path) -> None:
+    """Positional whitespace-column ASCII reads back the exact arrays (with comments)."""
+    asc = tmp_path / "columns.asc"
+    rows = ["# dynamic results", "# time  curv_x  tension"]
     rows += [f"{i * 0.5}  {0.01 * math.sin(i * 0.2)}  {1.2e5}" for i in range(40)]
     asc.write_text("\n".join(rows), encoding="utf-8")
 
-    ser = cx.read_riflex_ascii(asc, time_col=1, curvature_x_col=2, tension_col=3)
+    ser = cx.read_ascii_columns(asc, time_col=1, curvature_x_col=2, tension_col=3)
     assert ser.n_steps == 40
     assert ser.tension_N[0] == pytest.approx(1.2e5)
     assert ser.curvature_x_1_m[10] == pytest.approx(0.01 * math.sin(10 * 0.2))

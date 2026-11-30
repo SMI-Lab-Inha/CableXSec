@@ -8,7 +8,7 @@ the quantities below. Conventions are those of the load histories
 (:mod:`cablexsec.mechanics.section_conventions`): the curvature is the
 axial-strain gradient ``b = (kx, ky)`` [1/m], so that a section point
 ``p = (x, y)`` has the axial strain ``eps0 + kx x + ky y``; angles are
-measured from the section x axis towards y. Global-model, CableDyn and RIFLEX
+measured from the section x axis towards y. Global-model and CableDyn
 rotation curvatures are converted to ``b`` by the readers.
 
 1. **Bending direction** ``theta = atan2(ky, kx)``: the direction of the
