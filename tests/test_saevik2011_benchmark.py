@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from dataclasses import replace
+from functools import lru_cache
 
 import check_saevik2011 as sv
 import numpy as np
@@ -297,8 +298,8 @@ def test_setting_changes_clear_the_split_cache(monkeypatch):
         def cache_clear(self):
             cleared.append(self.name)
 
-    monkeypatch.setattr(sv, "gate_values", Spy("gate"))
-    monkeypatch.setattr(sv, "split_values", Spy("split"))
+    monkeypatch.setattr(sv, "_gate_values", Spy("gate"))
+    monkeypatch.setattr(sv, "_split_values", Spy("split"))
     monkeypatch.setattr(sv, "cable", Spy("cable"))
     monkeypatch.setattr(sv, "TENDONS", sv.TENDONS)
     monkeypatch.setattr(sv, "K_ANCHOR_N_M", sv.K_ANCHOR_N_M)
@@ -307,6 +308,23 @@ def test_setting_changes_clear_the_split_cache(monkeypatch):
     cleared.clear()
     sv.use_tendons("round")
     assert cleared == ["cable", "gate", "split"]
+
+
+def test_default_and_explicit_mu_share_one_cached_result(monkeypatch):
+    # The report calls gate_values() and audit_values calls gate_values(mu):
+    # both must reach one cache entry (they were two, and the SV11 predictions
+    # ran twice per report).
+    calls = []
+
+    @lru_cache(maxsize=2)
+    def counted(mu):
+        calls.append(mu)
+        return {"mu": mu}
+
+    monkeypatch.setattr(sv, "_gate_values", counted)
+    assert sv.gate_values() is sv.gate_values(sv.MU_DECLARED)
+    assert sv.gate_values(mu=0.2) is sv.gate_values()
+    assert calls == [sv.MU_DECLARED]
 
 
 def test_held_inlet_keeps_the_contact_zone_curvature():

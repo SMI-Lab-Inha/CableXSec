@@ -1490,6 +1490,141 @@ def _tb880_rows() -> list[Row]:
     return rows
 
 
+def _sigma_b_row(menard: CableData) -> Row:
+    """Radial-fibre bending stress of the wire at φ=0 against closed forms (σ_B)."""
+    # σ_B at φ=0: the normal curvature follows the wire's slip state,
+    # cos²a cos2a κ + (sin²a / r) σ_f / E. Without friction (μ = 0) it is
+    # Ménard Eq. 14; a stuck wire takes cos²a cos2a + ξ sin²a cos²a (cos⁴a
+    # at ξ = 1); a slipping wire adds the term of its friction stress.
+    name = next(iter(cx.compute_stress(menard, 0.03, tension_N=1.0e4).phi_deg))
+    lyr = menard.get_layer(name)
+    e = library.get_property(lyr.material, "E_Pa")
+    a = lyr.lay_angle_rad
+    c2, s2 = math.cos(a) ** 2, math.sin(a) ** 2
+    lox = c2 * math.cos(2 * a)
+    xi_b = next(
+        s.xi
+        for s in cable_to_mkappa_specs(menard, 1.0e4)
+        if math.isclose(s.r_helix_m, lyr.r_helix_m)
+    )
+    errors_b = []
+    stuck_b = slipping_b = True
+    for kappa_b, mu_b in ((0.03, 0.0), (1.0e-5, None), (0.03, None)):
+        sr = cx.compute_stress(menard, kappa_b, tension_N=1.0e4, mu=mu_b)
+        k0 = int(np.argmin(np.abs(sr.phi_deg[name])))
+        sigma_f0 = float(sr.sigma_f_Pa[name][k0])
+        if mu_b == 0.0:
+            coefficient = lox * sr.kappa_mag_1_m
+        elif kappa_b < 1e-3:
+            stuck_b = not bool(sr.slipping[name][k0])
+            coefficient = (lox + xi_b * s2 * c2) * sr.kappa_mag_1_m
+        else:
+            slipping_b = bool(sr.slipping[name][k0])
+            coefficient = lox * sr.kappa_mag_1_m + s2 / lyr.r_helix_m * sigma_f0 / e
+        closed = e * coefficient * (lyr.d_wire_m / 2)
+        errors_b.append(_pct(sr.sigma_B_Pa[name][k0], closed))
+    return Row(
+        "1",
+        "σ_B",
+        "Radial-fibre bending at φ=0 (from the extension side): μ = 0 vs "
+        "Ménard Eq. 14; stuck wire vs cos²α cos2α + ξ sin²α cos²α (cos⁴α at "
+        "ξ = 1); slipping wire vs Eq. 14 + (sin²α / r) σ_f / E",
+        "< 1e-6% each",
+        "μ = 0 {:.2e}%; stuck {:.2e}%; slipping {:.2e}%".format(*errors_b),
+        "PASS" if max(errors_b) < 1e-6 and stuck_b and slipping_b else "FAIL",
+    )
+
+
+def _bm1_rows(menard: CableData) -> list[Row]:
+    """Ménard M-κ cycle rows: BM1-loop (identified on range a) and BM1-ID."""
+    out: list[Row] = []
+    # Menard and Cartraud fixed mu = 0.2 from the literature and tuned the
+    # radial pressure of their own FE model (0.3 MPa) on the +/-0.05 1/m cycle,
+    # range (a). That pressure is a parameter of their model, not a measured
+    # state, so it is not transferred: the clamping is identified on the
+    # measured cycle work of range (a) with this model, and the separate
+    # +/-0.10 1/m cycle, range (b), is predicted against the registered target.
+    from check_core_friction import (  # noqa: PLC0415
+        _with_initial_pressure,
+        identify_initial_pressure,
+        identify_then_predict,
+    )
+
+    p_bm1 = identify_initial_pressure(menard, "a", None, "all_contacts")
+    menard_bm1 = _with_initial_pressure(menard, p_bm1, "all_contacts", "a")
+    phase_bm1 = np.linspace(0.0, 6.0 * np.pi, 1801)
+    kappa_bm1 = 0.1 * np.sin(phase_bm1)
+    bm1_prediction = cx.compute_mkappa(
+        menard_bm1,
+        kappa_bm1,
+        tension_N=0.0,
+        contact_model="bounded",
+    )
+    measured_path = ROOT / "validation" / "paper_data" / "menard_fig16b_ordered.csv"
+    measured = np.genfromtxt(measured_path, delimiter=",", names=True)
+    stable_moment = bm1_prediction.moment_Nm[-601:]
+    model_min = float(np.min(stable_moment))
+    model_max = float(np.max(stable_moment))
+    measured_min = float(np.min(measured["moment_Nm"]))
+    measured_max = float(np.max(measured["moment_Nm"]))
+    measured_curvature = np.asarray(measured["curvature_1_per_m"], dtype=float)
+    measured_moment = np.asarray(measured["moment_Nm"], dtype=float)
+    measured_work = float(
+        np.mean(cycle_work(measured_curvature, measured_moment, crossing=0.0))
+    )
+    # In the test's own arrangement (four-point bench, M = Fa L1, curvature
+    # from a parabola through three LVDTs between the actuators; Menard and
+    # Cartraud 2023, Sec. 3). The measured curvature lies in the uniform-moment
+    # zone, so the result equals the uniform-curvature calculation.
+    arr_rmse, arr_work = _menard_four_point(
+        menard_bm1, measured_curvature, measured_moment
+    )
+    arr_error = (arr_work / measured_work - 1.0) * 100.0
+    out.append(
+        Row(
+            "2",
+            "BM1-loop",
+            "Ménard +/-0.10 M-kappa (range b), clamping identified on the "
+            "measured +/-0.05 cycle work (range a), four-point test arrangement "
+            "(Sec. 3: M = Fa L1, LVDT parabola)",
+            "ordered RMSE < 5%; matched experimental cycle work within 10%",
+            f"P0 {p_bm1 / 1e3:.1f} kPa; model {model_min:.0f}/{model_max:.0f} "
+            f"N·m and W={arr_work:.1f} J/m vs measured {measured_work:.1f} "
+            f"J/m; measured {measured_min:.0f}/{measured_max:.0f} N·m; "
+            f"ordered RMSE {arr_rmse:.2f}%; matched experimental work "
+            f"difference {arr_error:+.1f}%",
+            "PASS (identified on range a, then predicted)"
+            if arr_rmse < 5.0 and abs(arr_error) < 10.0
+            else "FAIL",
+        )
+    )
+
+    # Laid-core law with full contact accounting: P0 identified on range (b),
+    # ranges (a), (c)-(f) predicted (gap R1b; registered targets in
+    # doc/benchmarks.md).
+    ident = identify_then_predict()
+    id_rows = ident["rows"]
+    assert isinstance(id_rows, dict)
+    out.append(
+        Row(
+            "2",
+            "BM1-ID",
+            "Ménard laid cores, wedged trefoil and filler profiles (mu 0.2): "
+            "P0 identified on range (b) cycle work, ranges (a), (c)-(f) predicted",
+            "(b) ordered RMSE < 5%; (a), (c)-(f) cycle work within 20% and "
+            "ordered RMSE < 10%",
+            f"P0 {float(ident['pressure_Pa']) / 1e3:.1f} kPa; "
+            + "; ".join(
+                f"({tag}) {id_rows[tag]['work_error'] * 100:+.1f}% / "
+                f"{id_rows[tag]['rmse_percent']:.2f}%"
+                for tag in "abcdef"
+            ),
+            "PASS (identified, then predicted)" if ident["pass"] else "FAIL",
+        )
+    )
+    return out
+
+
 def _rows() -> list[Row]:
     rows: list[Row] = _normal_state_rows()
     menard = cx.load_cable(cx.menard2023_yaml_path(), geometry_override=None)
@@ -1747,49 +1882,7 @@ def _rows() -> list[Row]:
         )
     )
 
-    # σ_B at φ=0: the normal curvature follows the wire's slip state,
-    # cos²a cos2a κ + (sin²a / r) σ_f / E. Without friction (μ = 0) it is
-    # Ménard Eq. 14; a stuck wire takes cos²a cos2a + ξ sin²a cos²a (cos⁴a
-    # at ξ = 1); a slipping wire adds the term of its friction stress.
-    name = next(iter(cx.compute_stress(menard, 0.03, tension_N=1.0e4).phi_deg))
-    lyr = menard.get_layer(name)
-    e = library.get_property(lyr.material, "E_Pa")
-    a = lyr.lay_angle_rad
-    c2, s2 = math.cos(a) ** 2, math.sin(a) ** 2
-    lox = c2 * math.cos(2 * a)
-    xi_b = next(
-        s.xi
-        for s in cable_to_mkappa_specs(menard, 1.0e4)
-        if math.isclose(s.r_helix_m, lyr.r_helix_m)
-    )
-    errors_b = []
-    stuck_b = slipping_b = True
-    for kappa_b, mu_b in ((0.03, 0.0), (1.0e-5, None), (0.03, None)):
-        sr = cx.compute_stress(menard, kappa_b, tension_N=1.0e4, mu=mu_b)
-        k0 = int(np.argmin(np.abs(sr.phi_deg[name])))
-        sigma_f0 = float(sr.sigma_f_Pa[name][k0])
-        if mu_b == 0.0:
-            coefficient = lox * sr.kappa_mag_1_m
-        elif kappa_b < 1e-3:
-            stuck_b = not bool(sr.slipping[name][k0])
-            coefficient = (lox + xi_b * s2 * c2) * sr.kappa_mag_1_m
-        else:
-            slipping_b = bool(sr.slipping[name][k0])
-            coefficient = lox * sr.kappa_mag_1_m + s2 / lyr.r_helix_m * sigma_f0 / e
-        closed = e * coefficient * (lyr.d_wire_m / 2)
-        errors_b.append(_pct(sr.sigma_B_Pa[name][k0], closed))
-    rows.append(
-        Row(
-            "1",
-            "σ_B",
-            "Radial-fibre bending at φ=0 (from the extension side): μ = 0 vs "
-            "Ménard Eq. 14; stuck wire vs cos²α cos2α + ξ sin²α cos²α (cos⁴α at "
-            "ξ = 1); slipping wire vs Eq. 14 + (sin²α / r) σ_f / E",
-            "< 1e-6% each",
-            "μ = 0 {:.2e}%; stuck {:.2e}%; slipping {:.2e}%".format(*errors_b),
-            "PASS" if max(errors_b) < 1e-6 and stuck_b and slipping_b else "FAIL",
-        )
-    )
+    rows.append(_sigma_b_row(menard))
 
     # GATE A (cross-engine): the per-wire σ_f assembly is the SAME Papailiou
     # slip-front compute_mkappa integrates, so the assembled moment recovers the
@@ -2240,90 +2333,7 @@ def _rows() -> list[Row]:
         )
     )
 
-    # Menard and Cartraud fixed mu = 0.2 from the literature and tuned the
-    # radial pressure of their own FE model (0.3 MPa) on the +/-0.05 1/m cycle,
-    # range (a). That pressure is a parameter of their model, not a measured
-    # state, so it is not transferred: the clamping is identified on the
-    # measured cycle work of range (a) with this model, and the separate
-    # +/-0.10 1/m cycle, range (b), is predicted against the registered target.
-    from check_core_friction import (  # noqa: PLC0415
-        _with_initial_pressure,
-        identify_initial_pressure,
-        identify_then_predict,
-    )
-
-    p_bm1 = identify_initial_pressure(menard, "a", None, "all_contacts")
-    menard_bm1 = _with_initial_pressure(menard, p_bm1, "all_contacts", "a")
-    phase_bm1 = np.linspace(0.0, 6.0 * np.pi, 1801)
-    kappa_bm1 = 0.1 * np.sin(phase_bm1)
-    bm1_prediction = cx.compute_mkappa(
-        menard_bm1,
-        kappa_bm1,
-        tension_N=0.0,
-        contact_model="bounded",
-    )
-    measured_path = ROOT / "validation" / "paper_data" / "menard_fig16b_ordered.csv"
-    measured = np.genfromtxt(measured_path, delimiter=",", names=True)
-    stable_moment = bm1_prediction.moment_Nm[-601:]
-    model_min = float(np.min(stable_moment))
-    model_max = float(np.max(stable_moment))
-    measured_min = float(np.min(measured["moment_Nm"]))
-    measured_max = float(np.max(measured["moment_Nm"]))
-    measured_curvature = np.asarray(measured["curvature_1_per_m"], dtype=float)
-    measured_moment = np.asarray(measured["moment_Nm"], dtype=float)
-    measured_work = float(
-        np.mean(cycle_work(measured_curvature, measured_moment, crossing=0.0))
-    )
-    # In the test's own arrangement (four-point bench, M = Fa L1, curvature
-    # from a parabola through three LVDTs between the actuators; Menard and
-    # Cartraud 2023, Sec. 3). The measured curvature lies in the uniform-moment
-    # zone, so the result equals the uniform-curvature calculation.
-    arr_rmse, arr_work = _menard_four_point(
-        menard_bm1, measured_curvature, measured_moment
-    )
-    arr_error = (arr_work / measured_work - 1.0) * 100.0
-    rows.append(
-        Row(
-            "2",
-            "BM1-loop",
-            "Ménard +/-0.10 M-kappa (range b), clamping identified on the "
-            "measured +/-0.05 cycle work (range a), four-point test arrangement "
-            "(Sec. 3: M = Fa L1, LVDT parabola)",
-            "ordered RMSE < 5%; matched experimental cycle work within 10%",
-            f"P0 {p_bm1 / 1e3:.1f} kPa; model {model_min:.0f}/{model_max:.0f} "
-            f"N·m and W={arr_work:.1f} J/m vs measured {measured_work:.1f} "
-            f"J/m; measured {measured_min:.0f}/{measured_max:.0f} N·m; "
-            f"ordered RMSE {arr_rmse:.2f}%; matched experimental work "
-            f"difference {arr_error:+.1f}%",
-            "PASS (identified on range a, then predicted)"
-            if arr_rmse < 5.0 and abs(arr_error) < 10.0
-            else "FAIL",
-        )
-    )
-
-    # Laid-core law with full contact accounting: P0 identified on range (b),
-    # ranges (a), (c)-(f) predicted (gap R1b; registered targets in
-    # doc/benchmarks.md).
-    ident = identify_then_predict()
-    id_rows = ident["rows"]
-    assert isinstance(id_rows, dict)
-    rows.append(
-        Row(
-            "2",
-            "BM1-ID",
-            "Ménard laid cores, wedged trefoil and filler profiles (mu 0.2): "
-            "P0 identified on range (b) cycle work, ranges (a), (c)-(f) predicted",
-            "(b) ordered RMSE < 5%; (a), (c)-(f) cycle work within 20% and "
-            "ordered RMSE < 10%",
-            f"P0 {float(ident['pressure_Pa']) / 1e3:.1f} kPa; "
-            + "; ".join(
-                f"({tag}) {id_rows[tag]['work_error'] * 100:+.1f}% / "
-                f"{id_rows[tag]['rmse_percent']:.2f}%"
-                for tag in "abcdef"
-            ),
-            "PASS (identified, then predicted)" if ident["pass"] else "FAIL",
-        )
-    )
+    rows.extend(_bm1_rows(menard))
 
     rows.extend(_zeidan_rows())
     rows.extend(_hu_rows())
