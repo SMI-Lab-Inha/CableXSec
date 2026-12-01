@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 import run_validation
 
+import cablexsec as cx
 from cablexsec._numba import HAVE_NUMBA
 
 #: Long friction histories run pure Python without numba (minutes per case).
@@ -15,6 +16,10 @@ needs_numba = pytest.mark.skipif(
 )
 
 pytestmark = pytest.mark.analytical_sanity
+
+
+def _menard():
+    return cx.load_cable(cx.menard2023_yaml_path(), geometry_override=None)
 
 
 @needs_numba
@@ -28,7 +33,10 @@ def test_changed_wire_bending_fails_reported_comparison(monkeypatch):
         )
 
     monkeypatch.setattr(run_validation.cx, "compute_stress", incorrect_bending)
-    row = next(r for r in run_validation._rows() if r.ident == "σ_B")
+    # The row's own builder, as _rows() calls it: building the whole report
+    # for one row was the longest test of the suite.
+    row = run_validation._sigma_b_row(_menard())
+    assert row.ident == "σ_B"
     assert row.status == "FAIL"
     # Every state (mu = 0, stuck, slipping) reports the doubled bending.
     values = [float(part.split()[-1].rstrip("%")) for part in row.value.split(";")]
@@ -37,7 +45,8 @@ def test_changed_wire_bending_fails_reported_comparison(monkeypatch):
 
 @needs_numba
 def test_bending_work_report_compares_identical_measured_paths_and_units():
-    rows = {r.ident: r for r in run_validation._rows()}
+    rows = {r.ident: r for r in run_validation._bm1_rows(_menard())}
+    assert set(rows) == {"BM1-loop", "BM1-ID"}
     row = rows["BM1-loop"]
     assert "matched experimental" in row.target
     # The clamping is identified on the measured work of range (a), not taken
@@ -50,7 +59,11 @@ def test_bending_work_report_compares_identical_measured_paths_and_units():
     assert "within 10%" in row.target
     assert row.status == "FAIL"
     assert rows["BM1-ID"].status == "FAIL"
-    assert "BM1-loop-uniform" not in rows and "CH-GJ" not in rows
+    # The retired rows stay out of the report (the recorded report equals
+    # _rows(); the CI checks that it is current).
+    report = run_validation.OUT.read_text(encoding="utf-8")
+    for retired in ("BM1-loop-uniform", "CH-GJ"):
+        assert f"| {retired} |" not in report
 
 
 _XSEC = run_validation.Row(

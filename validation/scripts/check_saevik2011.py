@@ -115,8 +115,8 @@ def use_anchor(k_anchor_N_m: float | None) -> None:
 
 def _clear_results() -> None:
     """Drop every cached result that depends on the module settings."""
-    gate_values.cache_clear()
-    split_values.cache_clear()
+    _gate_values.cache_clear()
+    _split_values.cache_clear()
 
 
 @dataclass(frozen=True)
@@ -654,9 +654,16 @@ def plane_stations() -> tuple[str, ...]:
     return tuple(s for s, _x, az in stations() if az in (0.0, 180.0))
 
 
-@lru_cache(maxsize=2)
 def gate_values(mu: float = MU_DECLARED) -> dict:
     """SV11-PLANE and SV11-GJ metrics, bending-plane stations only (cached)."""
+    return _gate_values(float(mu))
+
+
+# The caches are keyed on the value of mu: lru_cache on the public functions
+# keyed ``gate_values()`` and ``gate_values(MU_DECLARED)`` apart, so the
+# report's SV11 rows computed every prediction twice.
+@lru_cache(maxsize=2)
+def _gate_values(mu: float) -> dict:
     plane = plane_stations()
     results = [predict_case(c, mu, only=plane) for c in load_cases()]
     return {
@@ -913,7 +920,6 @@ EF_ONLY = TermVariant(uniform=True)
 SMALL_ANGLE_CASES = (7, 8)  # 0.5 and 1 deg
 
 
-@lru_cache(maxsize=1)
 def split_values(mu: float = MU_DECLARED) -> dict:
     """Where the termination increment of SV11 comes from (reported rows).
 
@@ -924,7 +930,13 @@ def split_values(mu: float = MU_DECLARED) -> dict:
     unchanged; LC 14 and SV11-GJ against the registered correction.
     (c) Reach of SV11-PLANE: slip demand ``a_max`` of the correction at the
     small angles and the load cases whose sectional ratio is outside the band.
+    Cached on the value of mu.
     """
+    return _split_values(float(mu))
+
+
+@lru_cache(maxsize=1)
+def _split_values(mu: float) -> dict:
     plane = plane_stations()
     reg = gate_values(mu)
     ef = metrics(
