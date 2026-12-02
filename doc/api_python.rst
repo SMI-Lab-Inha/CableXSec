@@ -65,3 +65,20 @@ Global results
 .. autofunction:: cablexsec.read_cabledyn_range_graph
 .. autofunction:: cablexsec.read_cabledyn_lift
 .. autofunction:: cablexsec.run_sea_state_batch
+
+Global-analysis provenance
+--------------------------
+
+.. automodule:: cablexsec.io.global_provenance
+   :no-members:
+
+.. autoclass:: cablexsec.GlobalProvenance
+   :members: summary, to_record, from_record, line, unknown_fields, known, wave_route,
+      all_resolution_findings
+.. autofunction:: cablexsec.read_cabledyn_provenance
+.. autofunction:: cablexsec.read_cabledyn_log
+.. autofunction:: cablexsec.check_wave_kinematics
+.. autoclass:: cablexsec.io.global_provenance.WaveKinematicsAssessment
+.. autoclass:: cablexsec.WaveKinematicsWarning
+.. autoclass:: cablexsec.UnfinishedRunWarning
+.. autoclass:: cablexsec.WaveKinematicsError

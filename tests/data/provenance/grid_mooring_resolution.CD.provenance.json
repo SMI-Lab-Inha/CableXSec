@@ -1,0 +1,60 @@
+{
+  "schema": "cabledyn.provenance/1",
+  "cabledyn_version": "0.4.4",
+  "host": "openfast",
+  "host_version": "4.1.2",
+  "waves": {
+    "route": "seastate_grid",
+    "wave_mod": 2,
+    "wave_seed": null,
+    "component_fingerprint": "9f3c2a71b4e05d18",
+    "wave_hs": null,
+    "wave_tp": null,
+    "wave_dir_deg": 30.0,
+    "wave_dir_mod": 0,
+    "n_components": 2400,
+    "wave_dt": 0.2,
+    "wave_tmax": 3600.0,
+    "effective_water_depth": 200.0,
+    "wave_kin_tol": null,
+    "source_file": null
+  },
+  "grid": {
+    "nx": 40,
+    "ny": 2,
+    "nz": 16,
+    "x_half_width": 250.0,
+    "y_half_width": 250.0,
+    "z_depth": 120.0,
+    "wave_grid_check": "warn"
+  },
+  "lines": [
+    {
+      "id": 1,
+      "n_nodes": 101,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": null,
+      "dropped_acceleration_variance_max": null
+    },
+    {
+      "id": 2,
+      "n_nodes": 50,
+      "out_of_grid": null,
+      "resolution_flags": [
+        "NY = 2 (3 points 250 m apart in y) under long-crested waves at 30 deg"
+      ],
+      "dropped_velocity_variance_max": null,
+      "dropped_acceleration_variance_max": null
+    },
+    {
+      "id": 3,
+      "n_nodes": 50,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": null,
+      "dropped_acceleration_variance_max": null
+    }
+  ],
+  "status": "complete"
+}

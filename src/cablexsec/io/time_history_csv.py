@@ -21,6 +21,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import GlobalProvenance, declared_provenance
 from cablexsec.io.series import LoadCaseSeries, parse_number
 from cablexsec.mechanics.section_conventions import rotation_to_strain_curvature
 from cablexsec.provenance import Provenance
@@ -52,6 +53,7 @@ def read_time_history_csv(
     curvature_scale_to_1_m: float = 1.0,
     tension_scale_to_N: float = 1.0e3,
     axial_strain_scale: float = 0.01,
+    global_provenance: GlobalProvenance | str | None = None,
 ) -> LoadCaseSeries:
     r"""Read a time-history CSV export into a :class:`LoadCaseSeries`.
 
@@ -94,6 +96,11 @@ def read_time_history_csv(
         Multiplier from the file's tension unit to N (default ``1e3`` for kN).
     axial_strain_scale : float, optional
         Multiplier to dimensionless strain (default 0.01 for native percent).
+    global_provenance : GlobalProvenance or str, optional
+        The global run's record (:mod:`cablexsec.io.global_provenance`), or a
+        declaration of the solver that wrote the export, such as ``"OrcaFlex
+        11.6e"``. The export itself records neither; ``None`` leaves every
+        field unknown, which the record and the fatigue provenance state.
 
     Returns
     -------
@@ -115,6 +122,7 @@ def read_time_history_csv(
     ):
         raise CableSchemaError("positive finite unit multipliers required")
 
+    record = declared_provenance(global_provenance)
     rows, header = _read_csv_rows(p)
     idx = _resolve_columns(
         header,
@@ -161,6 +169,7 @@ def read_time_history_csv(
         axial_strain=cols["strain"] * axial_strain_scale if "strain" in cols else None,
         axial_strain_kind=cast(Literal["direct", "total", "unspecified"], strain_kind),
         source=p.name,
+        global_provenance=record,
         provenance=Provenance(
             method="time-history CSV export reader",
             citations=(),

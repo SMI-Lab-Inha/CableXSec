@@ -11,7 +11,8 @@ CableDyn sea-state runs::
 and retained windows, the material sections and the options (see
 :func:`cablexsec.analysis.sea_state_batch.load_batch_spec` and the
 global-to-local guide of the manual). The output directory must not exist; it
-receives ``manifest.json`` (input digests, checks, options and results), the
+receives ``manifest.json`` (input digests, checks, options, the provenance
+of every run and results), the
 annual fixed-fibre damage of every section and the section history of every
 run.
 """
@@ -79,6 +80,8 @@ def batch_main(argv: list[str] | None = None) -> int:
             f"{section.long_term.annual_damage:>13.4e}{life:>12}  "
             f"{section.long_term.critical_layer}"
         )
+    for note in result.manifest["notes"]:
+        print(f"note: {note}")
     print(f"inputs sha256 {result.manifest['inputs_sha256']}")
     return 0
 

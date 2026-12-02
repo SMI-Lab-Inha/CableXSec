@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
@@ -23,6 +24,7 @@ from numpy.typing import NDArray
 from cablexsec.analysis.fatigue import FatigueResult
 from cablexsec.cables.schema import CableData, uses_cable_materials
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import GlobalProvenance
 from cablexsec.provenance import Provenance
 
 FloatArray = NDArray[np.float64]
@@ -35,6 +37,10 @@ _CSV_COLUMNS = (
     "effective_tension_N",
     "temperature_C",
 )
+
+#: The comment line before the header that carries a series' global-analysis
+#: provenance record (its JSON form) through the exchange CSV.
+_PROVENANCE_LINE = "# global_provenance: "
 
 __all__ = [
     "LoadCaseSeries",
@@ -75,6 +81,10 @@ class LoadCaseSeries:
     provenance : Provenance or None
         Origin record; the *fatigue* provenance is attached by
         :func:`fatigue_from_series`.
+    global_provenance : GlobalProvenance or None
+        How the global run was made (solver, wave route and seed, the line's
+        wave-grid findings; :mod:`cablexsec.io.global_provenance`), as the
+        reader found it; ``None`` when nothing is recorded.
     """
 
     time_s: FloatArray
@@ -87,8 +97,15 @@ class LoadCaseSeries:
     tension_kind: Literal["effective", "true", "unspecified"] = "unspecified"
     axial_strain: FloatArray | None = None
     axial_strain_kind: Literal["direct", "total", "unspecified"] = "unspecified"
+    global_provenance: GlobalProvenance | None = None
 
     def __post_init__(self) -> None:
+        if self.global_provenance is not None and not isinstance(
+            self.global_provenance, GlobalProvenance
+        ):
+            raise CableSchemaError(
+                "LoadCaseSeries: global_provenance must be a GlobalProvenance or None"
+            )
         for name in (
             "time_s",
             "curvature_x_1_m",
@@ -199,11 +216,23 @@ def write_series_csv(series: LoadCaseSeries, path: str | Path) -> Path:
 
     The columns are :data:`_CSV_COLUMNS`; ``temperature_C`` is written empty when
     the series is isothermal. The format round-trips exactly through
-    :func:`read_series_csv`, including force and strain kinds.
+    :func:`read_series_csv`, including force and strain kinds. A series that
+    carries a global-analysis provenance record writes it first, as one
+    comment line ``# global_provenance: {...}`` (its JSON form); a series
+    without one, or with one that records nothing (origin ``"none"``, an
+    export that names no solver), writes the table alone, as before.
     """
     p = Path(path)
     temp = series.temperature_C  # local for mypy narrowing
     with p.open("w", newline="", encoding="utf-8") as fh:
+        if (
+            series.global_provenance is not None
+            and series.global_provenance.origin != "none"
+        ):
+            record = json.dumps(
+                series.global_provenance.to_record(), separators=(",", ":")
+            )
+            fh.write(f"{_PROVENANCE_LINE}{record}\n")
         w = csv.writer(fh)
         tension_column = {
             "effective": "effective_tension_N",
@@ -248,7 +277,11 @@ def parse_number(cell: str) -> float:
 
 
 def read_series_csv(path: str | Path) -> LoadCaseSeries:
-    """Read the canonical exchange CSV written by :func:`write_series_csv`."""
+    """Read the canonical exchange CSV written by :func:`write_series_csv`.
+
+    A first line ``# global_provenance: {...}`` restores the series'
+    global-analysis provenance record.
+    """
     p = Path(path)
     if not p.is_file():
         raise FileNotFoundError(f"series CSV not found: {p}")
@@ -262,6 +295,17 @@ def read_series_csv(path: str | Path) -> LoadCaseSeries:
         raise CableSchemaError(
             f"series CSV {p.name} is not UTF-8 text (write_series_csv writes UTF-8)"
         ) from None
+    global_record = None
+    if text.startswith(_PROVENANCE_LINE):
+        first, _, text = text.partition("\n")
+        try:
+            global_record = GlobalProvenance.from_record(
+                json.loads(first[len(_PROVENANCE_LINE) :])
+            )
+        except (json.JSONDecodeError, TypeError) as error:
+            raise CableSchemaError(
+                f"series CSV {p.name}: line 1 is not a global_provenance record"
+            ) from error
     # A newline-preserving stream: a quoted cell keeps an embedded newline
     # (and is refused), where split lines would join its parts.
     reader = csv.DictReader(io.StringIO(text, newline=""))
@@ -349,6 +393,7 @@ def read_series_csv(path: str | Path) -> LoadCaseSeries:
         tension_kind=kind,
         axial_strain=np.asarray(strains, dtype=np.float64) if any_strain else None,
         axial_strain_kind=strain_kind,
+        global_provenance=global_record,
         provenance=Provenance(
             method="canonical CableXSec exchange CSV",
             citations=(),
@@ -499,6 +544,9 @@ def fatigue_from_series(
         f"of {contact_tension_N if contact_tension_N is not None else 0:g} N "
         "plus declared manufacturing clamping; prescribed strain does not "
         "determine a coupled normal state",
+        series.global_provenance.summary()
+        if series.global_provenance is not None
+        else "global-analysis provenance unknown (the series carries no record)",
     )
     prov = Provenance(
         method=(base.method if base else "fixed-fibre rainflow + Miner"),
