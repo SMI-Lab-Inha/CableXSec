@@ -407,6 +407,7 @@ Every reader returns a `LoadCaseSeries`, the history of one cable section:
 | `axial_strain`, `axial_strain_kind` | – | optional strain; `direct`, `total` or `unspecified` |
 | `temperature_C` | °C | optional; `None` for an isothermal record |
 | `source`, `provenance` | – | where the record came from |
+| `global_provenance` | – | how the global run was made (solver, wave route, per-line wave-grid findings; below) |
 
 The arrays are read-only copies. `dataclasses.replace` makes an edited series.
 
@@ -572,6 +573,65 @@ from CableDyn's section `x` axis. `right_handed=False` reverses `y` for a
 left-handed triad. `cablexsec.io.series_from_curvature_components` builds the
 same series from arrays.
 
+### Global-analysis provenance
+
+Every reader attaches a `GlobalProvenance` record
+(`cablexsec.io.global_provenance`) to what it returns. For a CableDyn run it
+reads, next to the output, the file `<root>.CD.provenance.json` that CableDyn
+writes (for `x3.CD.out`, `x3.CD.provenance.json`). Schema version 1:
+
+```json
+{
+  "schema": "cabledyn.provenance/1",
+  "cabledyn_version": "0.4.4",
+  "host": "openfast",
+  "host_version": "4.1.2",
+  "waves": {"route": "seastate_grid", "wave_mod": 2, "wave_seed": null,
+            "component_fingerprint": "9f3c2a71b4e05d18",
+            "wave_hs": null, "wave_tp": null, "wave_dir_deg": 30.0, "wave_dir_mod": 0,
+            "n_components": 2400, "wave_dt": 0.2, "wave_tmax": 3600.0,
+            "effective_water_depth": 200.0, "wave_kin_tol": null,
+            "source_file": null},
+  "grid": {"nx": 40, "ny": 40, "nz": 16, "x_half_width": 250.0,
+           "y_half_width": 250.0, "z_depth": 120.0, "wave_grid_check": "error"},
+  "lines": [{"id": 1, "n_nodes": 101, "out_of_grid": null, "resolution_flags": [],
+             "dropped_velocity_variance_max": null,
+             "dropped_acceleration_variance_max": null}],
+  "status": "complete"
+}
+```
+
+| Key | Values |
+| --- | --- |
+| `schema` | `cabledyn.provenance/1`; another version or schema is refused by name |
+| `host` | `openfast`, `fast.farm`, `standalone` or `capi` |
+| `waves.route` | `seastate_grid`, `seastate_spectral`, `deck` or `none` |
+| `waves.wave_seed` | a list of integers or strings (`RANLUX`); `null` in a coupled run, as are `wave_hs`, `wave_tp` and `source_file` (SeaState does not pass them on); a standalone run gives what its deck has |
+| `waves.component_fingerprint` | 16 hexadecimal digits, the 64-bit FNV-1a hash of the wave components: equal fingerprints mean the same sea; `null` for still water and `WaveMod` 6. Where the seed is `null` it is the identity of the sea in reports |
+| `grid` | `null`, or the grid with `wave_grid_check` `error` or `warn` |
+| `lines[].out_of_grid` | `null`, or `n_nodes_max`, `first_time` [s], `deepest_xyz` and `shallowest_xyz` [m], `weighted_velocity_ratio_max` |
+| `lines[].resolution_flags` | a list of strings |
+| `status` | `complete`, or `init` for a run that did not finish (read with an `UnfinishedRunWarning`) |
+
+Any field may be `null`, which records it as unknown. A defined field of
+another type, or an enumerated field with another value, is refused with its
+path named (`record.lines[0].n_nodes`); keys the schema does not define are
+ignored. Without the file, `read_cabledyn_sections(..., log=...)` reads the
+wave-grid messages of the run log instead (`read_cabledyn_log`), and without
+either the record holds only that CableDyn wrote the output. An exported
+history records no wave route: `read_time_history_csv`, `read_ascii_columns`
+and `read_cabledyn_station_table` take `global_provenance="OrcaFlex 11.6e"`
+(or a `GlobalProvenance`) to declare the program, and the last two read a
+comment line that names it.
+
+`record.to_record()` gives the JSON form written to the batch manifest, with
+the record's `origin` (`sidecar`, `log`, `declared`, `output` or `none`), the
+file read and its SHA-256, and the list `unknown` of the key fields it does not
+give. The wave-grid policy for the analysed line
+([global–local guide](global_local_guide.md) Section 3.1) is
+`check_wave_kinematics(record, line_id, wave_grid_check="error",
+wave_grid_tolerance=0.01)`.
+
 ### Synthetic records
 
 `cx.jonswap_series(...)` generates a record whose curvature has the shape of a
@@ -587,14 +647,19 @@ object with four keys:
 | Key | Content |
 | --- | --- |
 | `cable` | a YAML path, or `bundled:<file stem>` for a bundled cable such as `bundled:iea_task49_66kv` |
-| `runs` | `name`, `out_root`, `deck`, `probability`; optional `line_id`, `start_time_s`, `end_time_s` |
+| `runs` | `name`, `out_root`, `deck`, `probability`; optional `line_id`, `start_time_s`, `end_time_s`, `hang_off_rotation`, `log` (the run log, read for CableDyn's wave-grid messages when there is no provenance file) |
 | `sections` | `name`, `arc_length_m`; optional `termination` (the fields of `TerminationSpec`, for example `distance_m` and `k_anchor_N_m`; a record without `k_anchor_N_m` has a rigid anchor), `thermal`, `fretting`, `sn_curves`, `mean_stress`, `scf` |
 | `options` | the fields of `SeaStateBatchOptions` |
 
 Relative paths are resolved against the folder of the JSON file, and unknown
 keys are rejected. The output folder receives `manifest.json`, with the
 SHA-256 digests of every input, the options, checks and results, together
-with `<section>_annual_damage.npz` and `<section>_<run>_history.npz`.
+with `<section>_annual_damage.npz` and `<section>_<run>_history.npz`. In the
+manifest, `runs[i].global_provenance` is the run's provenance record (above),
+`runs[i].checks.wave_kinematics` the wave-grid policy outcome for the run's
+line (`status` `pass`, `affected` or `unknown`, `reasons`, `notes`,
+`other_lines_affected`), `wave_grid_check` the policy options, and `notes`
+names, once, the runs whose provenance is unknown.
 Section 3 of the [global–local guide](global_local_guide.md) gives an
 example.
 

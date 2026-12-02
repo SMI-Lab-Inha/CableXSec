@@ -23,6 +23,7 @@ from numpy.typing import NDArray
 from cablexsec.analysis.fatigue import FatigueResult
 from cablexsec.cables.schema import CableData, uses_cable_materials
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import GlobalProvenance
 from cablexsec.provenance import Provenance
 
 FloatArray = NDArray[np.float64]
@@ -75,6 +76,10 @@ class LoadCaseSeries:
     provenance : Provenance or None
         Origin record; the *fatigue* provenance is attached by
         :func:`fatigue_from_series`.
+    global_provenance : GlobalProvenance or None
+        How the global run was made (solver, wave route and seed, the line's
+        wave-grid findings; :mod:`cablexsec.io.global_provenance`), as the
+        reader found it; ``None`` when nothing is recorded.
     """
 
     time_s: FloatArray
@@ -87,8 +92,15 @@ class LoadCaseSeries:
     tension_kind: Literal["effective", "true", "unspecified"] = "unspecified"
     axial_strain: FloatArray | None = None
     axial_strain_kind: Literal["direct", "total", "unspecified"] = "unspecified"
+    global_provenance: GlobalProvenance | None = None
 
     def __post_init__(self) -> None:
+        if self.global_provenance is not None and not isinstance(
+            self.global_provenance, GlobalProvenance
+        ):
+            raise CableSchemaError(
+                "LoadCaseSeries: global_provenance must be a GlobalProvenance or None"
+            )
         for name in (
             "time_s",
             "curvature_x_1_m",
@@ -499,6 +511,9 @@ def fatigue_from_series(
         f"of {contact_tension_N if contact_tension_N is not None else 0:g} N "
         "plus declared manufacturing clamping; prescribed strain does not "
         "determine a coupled normal state",
+        series.global_provenance.summary()
+        if series.global_provenance is not None
+        else "global-analysis provenance unknown (the series carries no record)",
     )
     prov = Provenance(
         method=(base.method if base else "fixed-fibre rainflow + Miner"),

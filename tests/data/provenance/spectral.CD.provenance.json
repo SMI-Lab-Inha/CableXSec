@@ -1,0 +1,50 @@
+{
+  "schema": "cabledyn.provenance/1",
+  "cabledyn_version": "0.4.4",
+  "host": "fast.farm",
+  "host_version": null,
+  "waves": {
+    "route": "seastate_spectral",
+    "wave_mod": 2,
+    "wave_seed": null,
+    "component_fingerprint": "9f3c2a71b4e05d18",
+    "wave_hs": null,
+    "wave_tp": null,
+    "wave_dir_deg": 30.0,
+    "wave_dir_mod": 0,
+    "n_components": 2400,
+    "wave_dt": 0.2,
+    "wave_tmax": 3600.0,
+    "effective_water_depth": 200.0,
+    "wave_kin_tol": 0.0001,
+    "source_file": null
+  },
+  "grid": null,
+  "lines": [
+    {
+      "id": 1,
+      "n_nodes": 101,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": 3.1e-05,
+      "dropped_acceleration_variance_max": 9.7e-05
+    },
+    {
+      "id": 2,
+      "n_nodes": 50,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": 3.1e-05,
+      "dropped_acceleration_variance_max": 9.7e-05
+    },
+    {
+      "id": 3,
+      "n_nodes": 50,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": 3.1e-05,
+      "dropped_acceleration_variance_max": 9.7e-05
+    }
+  ],
+  "status": "complete"
+}

@@ -35,6 +35,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import GlobalProvenance, declared_provenance
 from cablexsec.io.series import LoadCaseSeries
 from cablexsec.provenance import Provenance
 
@@ -54,6 +55,7 @@ def series_from_curvature_components(
     *,
     right_handed: bool = True,
     source: str = "CableDyn 0.4.0 station history",
+    global_provenance: GlobalProvenance | str | None = None,
 ) -> LoadCaseSeries:
     """A :class:`LoadCaseSeries` from CableDyn's signed curvature components.
 
@@ -69,6 +71,10 @@ def series_from_curvature_components(
         ``False`` reverses ``y``.
     source : str, optional
         Provenance label (file name, record, station).
+    global_provenance : GlobalProvenance or str, optional
+        The run's record (:mod:`cablexsec.io.global_provenance`), or a solver
+        declaration such as ``"CableDyn 0.4.3"``; ``None`` records CableDyn
+        with every other field unknown.
     """
     cx_ = np.asarray(curv_x_1_m, dtype=np.float64)
     cy_ = np.asarray(curv_y_1_m, dtype=np.float64)
@@ -92,6 +98,9 @@ def series_from_curvature_components(
         tension_N=np.asarray(effective_tension_N, dtype=np.float64),
         tension_kind="effective",
         source=source,
+        global_provenance=declared_provenance(
+            "CableDyn" if global_provenance is None else global_provenance
+        ),
         provenance=Provenance(
             method=(
                 "CableDyn 0.4.0 curvature components to strain gradient: "
@@ -118,7 +127,10 @@ def _column(fields: Sequence[str], names: Sequence[str], what: str, path: Path) 
 
 
 def read_cabledyn_station_table(
-    path: str | Path, *, right_handed: bool = True
+    path: str | Path,
+    *,
+    right_handed: bool = True,
+    global_provenance: GlobalProvenance | str | None = None,
 ) -> LoadCaseSeries:
     """Read one station table written from CableDyn 0.4.0.
 
@@ -129,11 +141,23 @@ def read_cabledyn_station_table(
     space). Blank lines are skipped and lines starting with ``#`` are comments.
     Every data row must have as many columns as the header. Other columns are
     ignored.
+
+    ``global_provenance`` is the run's record
+    (:mod:`cablexsec.io.global_provenance`) or a solver declaration; without
+    it a comment line naming the solver and its version (``# CableDyn
+    0.4.3``) is taken, else CableDyn with every other field unknown.
     """
     p = Path(path)
+    text = p.read_text(encoding="utf-8")
+    record = declared_provenance(
+        global_provenance,
+        comments=[ln[1:].strip() for ln in text.splitlines() if ln.startswith("#")],
+    )
+    if global_provenance is None and record.solver is None:
+        record = declared_provenance("CableDyn")
     numbered = [
         (number, ln)
-        for number, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        for number, ln in enumerate(text.splitlines(), 1)
         if ln.strip() and not ln.startswith("#")
     ]
     if len(numbered) < 3:
@@ -173,4 +197,5 @@ def read_cabledyn_station_table(
         data[:, 3],
         right_handed=right_handed,
         source=p.name,
+        global_provenance=record,
     )

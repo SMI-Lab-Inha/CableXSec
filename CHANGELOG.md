@@ -8,6 +8,33 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Global-analysis provenance (`cablexsec.io.global_provenance`): every set of global histories
+  carries a `GlobalProvenance` record of the run that produced it: the global solver (CableDyn
+  with its version and host program, or a declared program such as `OrcaFlex 11.6e`), the wave
+  route (`seastate_grid`, `seastate_spectral`, `deck` or `none`), the fingerprint of the wave
+  components (which identifies the sea where a coupled run records no seed), the seed and input
+  file of a standalone run, and per line the nodes outside the wave-kinematics grid, the grid resolution flags and the
+  spectrally weighted velocity ratio. `read_cabledyn_sections` reads it from CableDyn's
+  `<root>.CD.provenance.json` (schema `cabledyn.provenance/1`, checked field by field; another
+  version is refused by name, and an unfinished run warns with `UnfinishedRunWarning`), or from
+  the wave-grid messages of the run log (`log=`, `read_cabledyn_log`). The record travels with
+  `CableDynRead.provenance`, every `CableDynSectionHistory`, the `LoadCaseSeries` of every reader
+  (`global_provenance=`) and the provenance of `fatigue_from_series`.
+- Wave-grid policy for the analysed line (`check_wave_kinematics`): a line whose record shows
+  nodes outside the wave grid with a spectrally weighted velocity ratio above
+  `wave_grid_tolerance` (default 0.01; any node outside when the ratio is not recorded), or a
+  grid resolution flag, is refused with `WaveKinematicsError` (`wave_grid_check="error"`, the
+  default) or warned about with `WaveKinematicsWarning` (`"warn"`). Nodes of other lines outside
+  the grid pass without a warning and are recorded. A missing record never fails a read: its
+  fields are recorded as unknown.
+- Sea-state batch: `SeaStateBatchOptions.wave_grid_check` and `wave_grid_tolerance`,
+  `SeaStateRun.log` (run key `log` in JSON); the manifest writes each run's record
+  (`runs[i].global_provenance`) and policy outcome (`runs[i].checks.wave_kinematics`), and names
+  the runs without a record once in `notes`, which `cablexsec-batch` prints. The options and the
+  record do not enter `inputs_sha256` or the assessment digests.
+
 ## [0.2.2] - 2026-12-01
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for

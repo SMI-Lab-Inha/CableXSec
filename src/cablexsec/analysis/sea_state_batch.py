@@ -50,6 +50,18 @@ worker without one (there are 16) gets a temporary cache. Results do not
 depend on the worker count. The output directory, if given, must not exist:
 results are written once, with a manifest of SHA-256 digests of every input
 file, the cable definition and the options.
+
+Global-analysis provenance
+--------------------------
+Every run's provenance (:mod:`cablexsec.io.global_provenance`: solver, wave
+route and seed, the per-line wave-grid findings) is read with its histories,
+from CableDyn's ``<root>.CD.provenance.json`` or the run's ``log``, and
+written to the manifest (``runs[i].global_provenance``, with the policy
+outcome for the run's line under ``checks.wave_kinematics``). A run whose line
+has nodes outside the wave grid above ``wave_grid_tolerance``, or a grid
+resolution flag, stops the batch (``wave_grid_check="error"``, the default)
+or warns (``"warn"``); nodes of other lines do not. Runs without a record are
+listed once in the manifest's ``notes``.
 """
 
 from __future__ import annotations
@@ -108,6 +120,11 @@ from cablexsec.io.cabledyn import (
     read_cabledyn_deck,
     read_cabledyn_sections,
 )
+from cablexsec.io.global_provenance import (
+    DEFAULT_WAVE_GRID_TOLERANCE,
+    WaveGridCheck,
+    unknown_runs_note,
+)
 from cablexsec.provenance import TorsionalStressWarning
 
 FloatArray = NDArray[np.float64]
@@ -147,7 +164,9 @@ class SeaStateRun:
     ``hang_off_rotation`` is the run's ``hang_off_rotation`` of
     :func:`~cablexsec.io.cabledyn.read_cabledyn_sections` (the turn of the
     holder of a line restrained in torsion at End A): ``None``, ``"none"``,
-    or an array with one entry per output row.
+    or an array with one entry per output row. ``log`` is the run's log, read
+    for CableDyn's wave-grid messages when the run has no
+    ``<root>.CD.provenance.json``.
     """
 
     name: str
@@ -158,12 +177,15 @@ class SeaStateRun:
     start_time_s: float = 0.0
     end_time_s: float | None = None
     hang_off_rotation: Any = field(default=None, compare=False)
+    log: Path | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip() or "/" in self.name or "\\" in self.name:
             raise CableInputError("run names must be nonempty and contain no slash")
         object.__setattr__(self, "out_root", Path(self.out_root))
         object.__setattr__(self, "deck", Path(self.deck))
+        if self.log is not None:
+            object.__setattr__(self, "log", Path(self.log))
         if (
             isinstance(self.line_id, bool)
             or not isinstance(self.line_id, int)
@@ -249,6 +271,14 @@ class SeaStateBatchOptions:
     default ``False`` a section whose history has a twist rate warns
     (:class:`~cablexsec.provenance.TorsionalStressWarning`) that its
     torsional stress is omitted, and the result is that of earlier releases.
+
+    ``wave_grid_check`` and ``wave_grid_tolerance`` are the wave-grid policy
+    of :func:`~cablexsec.io.cabledyn.read_cabledyn_sections`: a run whose line
+    had nodes outside the wave grid with a spectrally weighted velocity ratio
+    above the tolerance (any node when the record has no ratio), or a grid
+    resolution flag, stops the batch (``"error"``, default) or warns
+    (``"warn"``, :class:`~cablexsec.provenance.WaveKinematicsWarning`). They
+    check the read and are left out of the assessment digests.
     """
 
     n_fibres: int = 32
@@ -280,6 +310,10 @@ class SeaStateBatchOptions:
     twist_stress: bool = False
     workers: int = 1
     chunk_rows: int = 4096
+    #: Wave-grid policy of the read
+    #: (:func:`~cablexsec.io.global_provenance.check_wave_kinematics`).
+    wave_grid_check: WaveGridCheck = "error"
+    wave_grid_tolerance: float = DEFAULT_WAVE_GRID_TOLERANCE
 
     def __post_init__(self) -> None:
         if (
@@ -336,6 +370,15 @@ class SeaStateBatchOptions:
             raise CableInputError("property_rtol must be positive")
         if not math.isfinite(self.torsion_rtol) or self.torsion_rtol <= 0:
             raise CableInputError("torsion_rtol must be positive")
+        if self.wave_grid_check not in ("error", "warn"):
+            raise CableInputError("wave_grid_check must be 'error' or 'warn'")
+        if (
+            isinstance(self.wave_grid_tolerance, bool)
+            or not isinstance(self.wave_grid_tolerance, int | float)
+            or not math.isfinite(self.wave_grid_tolerance)
+            or self.wave_grid_tolerance < 0
+        ):
+            raise CableInputError("wave_grid_tolerance must be a finite number >= 0")
         object.__setattr__(
             self, "reference_vector", tuple(float(v) for v in self.reference_vector)
         )
@@ -800,6 +843,9 @@ def _evaluate(task: _Task) -> dict[str, Any]:
         curvature_check_rtol=opts.curvature_check_rtol,
         curvature_check_end_rtol=opts.curvature_check_end_rtol,
         curvature_check_atol_1_m=opts.curvature_check_atol_1_m,
+        log=run.log,
+        wave_grid_check=opts.wave_grid_check,
+        wave_grid_tolerance=opts.wave_grid_tolerance,
     )
     results: dict[str, Any] = {}
     histories: dict[str, CableDynSectionHistory] = {}
@@ -916,6 +962,7 @@ def _evaluate(task: _Task) -> dict[str, Any]:
         "results": results,
         "histories": histories,
         "checks": dict(read.checks),
+        "provenance": read.provenance,
         "files": [
             {
                 "role": f.role,
@@ -1044,6 +1091,7 @@ _RUN_KEYS = {
     "start_time_s",
     "end_time_s",
     "hang_off_rotation",
+    "log",
 }
 _SECTION_KEYS = {
     "name",
@@ -1098,7 +1146,7 @@ def load_batch_spec(
     [...], "options": {...}}``. Run keys: ``name``, ``out_root``, ``deck``,
     ``probability``, optional ``line_id``, ``start_time_s``, ``end_time_s``,
     ``hang_off_rotation`` (``"none"`` or nested lists, one entry per output
-    row).
+    row), ``log`` (the run's log, for its wave-grid messages).
     Section keys: ``name``, ``arc_length_m``, optional ``termination`` (the
     :class:`TerminationSpec` fields), ``thermal`` (the :class:`ThermalState`
     fields), ``fretting``, ``sn_curves`` (layer to registered curve name),
@@ -1144,6 +1192,7 @@ def load_batch_spec(
                 if record.get("end_time_s") is None
                 else float(record["end_time_s"]),
                 hang_off_rotation=record.get("hang_off_rotation"),
+                log=None if record.get("log") is None else resolve(record["log"]),
             )
         )
     sections = []
@@ -1311,6 +1360,8 @@ def run_sea_state_batch(
         "curvature_check_rtol",
         "curvature_check_end_rtol",
         "curvature_check_atol_1_m",
+        "wave_grid_check",
+        "wave_grid_tolerance",
     ):
         # A check of the read, not an input of the result: the digests of
         # existing assessments stay.
@@ -1436,6 +1487,10 @@ def run_sea_state_batch(
             "end_rtol": opts.curvature_check_end_rtol,
             "atol_1_m": opts.curvature_check_atol_1_m,
         },
+        "wave_grid_check": {
+            "check": opts.wave_grid_check,
+            "tolerance": opts.wave_grid_tolerance,
+        },
         "workers": opts.workers,
         "tension_basis": basis,
         "external_diameter_m": diameter,
@@ -1449,6 +1504,7 @@ def run_sea_state_batch(
                 "hang_off_rotation": _hang_off_record(run.hang_off_rotation),
                 "files": outcome["files"],
                 "checks": outcome["checks"],
+                "global_provenance": outcome["provenance"].to_record(),
             }
             for run, outcome in zip(runs, outcomes, strict=True)
         ],
@@ -1474,6 +1530,13 @@ def run_sea_state_batch(
             for name, result in results.items()
         },
     }
+    note = unknown_runs_note(
+        {
+            run.name: outcome["provenance"]
+            for run, outcome in zip(runs, outcomes, strict=True)
+        }
+    )
+    manifest["notes"] = [] if note is None else [note]
     if capacity is not None:
         manifest["capacity_check"] = {
             "envelope_source": capacity.envelope.source,

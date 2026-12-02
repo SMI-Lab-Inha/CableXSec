@@ -25,6 +25,9 @@ corrupt a fatigue number — the reader is plumbing, gated by a known-answer tes
   ``CurvY``), sign-mapped to the strain gradient.
 - :func:`~cablexsec.io.series.fatigue_from_series` — map a series onto
   :func:`cablexsec.compute_fatigue`.
+- :mod:`~cablexsec.io.global_provenance` — how the global run was made
+  (solver, wave route and seed, per-line wave-grid findings), carried with
+  every history, and the wave-grid policy for the analysed line.
 """
 
 from __future__ import annotations
@@ -44,6 +47,12 @@ from cablexsec.io.cabledyn_components import (
     read_cabledyn_station_table,
     series_from_curvature_components,
 )
+from cablexsec.io.global_provenance import (
+    GlobalProvenance,
+    check_wave_kinematics,
+    read_cabledyn_log,
+    read_cabledyn_provenance,
+)
 from cablexsec.io.series import (
     LoadCaseSeries,
     fatigue_from_series,
@@ -57,11 +66,15 @@ __all__ = [
     "CableDynLift",
     "CableDynRangeGraph",
     "CableDynSectionHistory",
+    "GlobalProvenance",
     "LoadCaseSeries",
+    "check_wave_kinematics",
     "fatigue_from_series",
     "jonswap_series",
     "read_cabledyn_deck",
     "read_cabledyn_lift",
+    "read_cabledyn_log",
+    "read_cabledyn_provenance",
     "read_cabledyn_range_graph",
     "read_cabledyn_sections",
     "read_cabledyn_station_table",

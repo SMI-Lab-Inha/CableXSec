@@ -57,7 +57,9 @@ __all__ = [
     "UnmodelledPolymerSofteningWarning",
     "UnvalidatedModelWarning",
     "TorsionalStressWarning",
+    "UnfinishedRunWarning",
     "ValidatedRange",
+    "WaveKinematicsWarning",
     "check_range",
     "relayed_warnings",
     "require_finite",
@@ -175,6 +177,31 @@ class UnmodelledPolymerSofteningWarning(UserWarning):
     :data:`cablexsec.analysis.thermal_coupling.POLYMER_SOFTENING_WARNING_C`.
     Its modulus, and so its share of the thermal clamping, is then that of
     the reference temperature.
+    """
+
+
+class WaveKinematicsWarning(UserWarning):
+    """The analysed line of a global run had wave kinematics it should not have.
+
+    Emitted by :func:`cablexsec.io.global_provenance.check_wave_kinematics`
+    (and so by :func:`cablexsec.io.cabledyn.read_cabledyn_sections` and the
+    sea-state batch) under ``wave_grid_check="warn"`` when the run's
+    provenance record shows nodes of the analysed line outside the wave
+    kinematics grid above the tolerance, or a grid resolution flag on that
+    line. The histories are returned as read; under the default
+    ``wave_grid_check="error"`` the same finding raises
+    :class:`cablexsec.exceptions.WaveKinematicsError`. Nodes of other lines
+    outside the grid never warn; the record keeps them.
+    """
+
+
+class UnfinishedRunWarning(UserWarning):
+    """The provenance record of a global run says the run did not finish.
+
+    Emitted by :func:`cablexsec.io.global_provenance.read_cabledyn_provenance`
+    when the record's ``status`` is ``"init"``: CableDyn writes the record at
+    initialisation and completes it at the end of the run, so its per-line
+    findings cover only the part of the run before it stopped.
     """
 
 

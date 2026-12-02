@@ -263,7 +263,12 @@ from cablexsec.coupling import (
     XsecStiffnessResult,
     xsec_stiffness,
 )
-from cablexsec.exceptions import CableInputError, CableLookupError, CableSolverError
+from cablexsec.exceptions import (
+    CableInputError,
+    CableLookupError,
+    CableSolverError,
+    WaveKinematicsError,
+)
 from cablexsec.io import (
     LoadCaseSeries,
     fatigue_from_series,
@@ -275,6 +280,12 @@ from cablexsec.io import (
     read_series_csv,
     read_time_history_csv,
     write_series_csv,
+)
+from cablexsec.io.global_provenance import (
+    GlobalProvenance,
+    check_wave_kinematics,
+    read_cabledyn_log,
+    read_cabledyn_provenance,
 )
 from cablexsec.materials.library import register_material, unregister_material
 from cablexsec.materials.mean_stress import MEAN_STRESS_METHODS, MeanStressSpec
@@ -326,7 +337,9 @@ from cablexsec.provenance import (
     FrictionModelFallbackWarning,
     MissingClampingStateWarning,
     TorsionalStressWarning,
+    UnfinishedRunWarning,
     UnmodelledPolymerSofteningWarning,
+    WaveKinematicsWarning,
 )
 
 __version__ = "0.2.2"
@@ -573,6 +586,11 @@ __all__ = [
     "read_cabledyn_lift",
     "read_cabledyn_range_graph",
     "read_cabledyn_sections",
+    # global-analysis provenance (solver, waves, wave grid)
+    "GlobalProvenance",
+    "check_wave_kinematics",
+    "read_cabledyn_log",
+    "read_cabledyn_provenance",
     "run_sea_state_batch",
     "SeaStateRun",
     "SectionRequest",
@@ -608,6 +626,8 @@ __all__ = [
     "MissingClampingStateWarning",
     "TorsionalStressWarning",
     "UnmodelledPolymerSofteningWarning",
+    "UnfinishedRunWarning",
+    "WaveKinematicsWarning",
     "CableXSecError",
     "CableInputError",
     "CableLookupError",
@@ -615,6 +635,7 @@ __all__ = [
     "CableSchemaError",
     "BlockedSNCurveError",
     "PhysicalRangeError",
+    "WaveKinematicsError",
 ]
 
 # Public functions that take a cable read its own materials in its material

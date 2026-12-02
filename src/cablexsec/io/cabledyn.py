@@ -190,6 +190,18 @@ add. Torque is not converted: it contains the torsional damping and, under a
 bend stiffener, the sleeve's share, and its conversion would need a torsional
 law where the twist rate is the global model's own kinematics.
 
+Wave-kinematics provenance
+--------------------------
+The run's provenance (:mod:`cablexsec.io.global_provenance`) is read before
+the histories: CableDyn's ``<root>.CD.provenance.json`` when it exists, else
+the wave-grid messages of the run log passed as ``log``, else what the output
+shows. It travels with every history (``global_provenance``) and the read
+(:attr:`CableDynRead.provenance`), and ``checks["wave_kinematics"]`` holds the
+policy outcome for the line read: a line with nodes outside the wave grid
+above ``wave_grid_tolerance``, or with a grid resolution flag, is refused
+(``wave_grid_check="error"``) or warned about (``"warn"``); other lines and an
+unknown record pass.
+
 Every required file, column and channel is checked by name and unit; a
 missing one raises :class:`~cablexsec.exceptions.CableSchemaError` naming it.
 """
@@ -212,6 +224,13 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import (
+    DEFAULT_WAVE_GRID_TOLERANCE,
+    GlobalProvenance,
+    WaveGridCheck,
+    cabledyn_provenance,
+    check_wave_kinematics,
+)
 from cablexsec.io.series import LoadCaseSeries
 from cablexsec.mechanics.section_conventions import (
     rotation_to_strain_curvature,
@@ -2280,6 +2299,9 @@ class CableDynSectionHistory:
         :func:`cablexsec.compute_fatigue` and
         :func:`cablexsec.compute_conductor_fatigue`. ``None`` when the
         channels are not written.
+    global_provenance : GlobalProvenance or None
+        How the run was made: solver, wave route and seed, and the line's
+        wave-grid findings (:mod:`cablexsec.io.global_provenance`).
     """
 
     name: str
@@ -2301,6 +2323,7 @@ class CableDynSectionHistory:
     source: str
     provenance: Provenance
     twist_rate_per_m: FloatArray | None = None
+    global_provenance: GlobalProvenance | None = None
 
     def __post_init__(self) -> None:
         n = np.asarray(self.time_s).size
@@ -2391,6 +2414,7 @@ class CableDynSectionHistory:
             source=self.source,
             provenance=self.provenance,
             tension_kind="true",
+            global_provenance=self.global_provenance,
         )
 
     def to_columns(self, external_area_m2: float) -> dict[str, FloatArray]:
@@ -2417,13 +2441,19 @@ class CableDynSectionHistory:
 
 @dataclass(frozen=True)
 class CableDynRead:
-    """Section histories of one run, the files read and the consistency checks."""
+    """Section histories of one run, the files read and the consistency checks.
+
+    ``provenance`` is the run's global-analysis record
+    (:mod:`cablexsec.io.global_provenance`); ``checks["wave_kinematics"]``
+    holds the wave-grid policy outcome for the line read.
+    """
 
     histories: Mapping[str, CableDynSectionHistory]
     files: tuple[CableDynFile, ...]
     deck: CableDynDeck
     line_id: int
     checks: Mapping[str, Any] = field(default_factory=dict)
+    provenance: GlobalProvenance | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -3120,6 +3150,9 @@ def read_cabledyn_sections(
     curvature_check_atol_1_m: float | None = None,
     chunk_rows: int = 4096,
     hang_off_rotation: ArrayLike | Literal["none"] | None = None,
+    log: str | Path | None = None,
+    wave_grid_check: WaveGridCheck = "error",
+    wave_grid_tolerance: float = DEFAULT_WAVE_GRID_TOLERANCE,
 ) -> CableDynRead:
     """Read the histories of named material sections from one CableDyn run.
 
@@ -3177,6 +3210,21 @@ def read_cabledyn_sections(
         ``Body<N>Rx/Ry/Rz`` channels, and refuses a vessel, platform or
         turbine holder, whose turn the output does not record. Only a line
         CableDyn solves in torsion with End A restrained takes it.
+    log : str or pathlib.Path, optional
+        The run's log (host screen output), read for CableDyn's wave-grid
+        messages when there is no ``<root>.CD.provenance.json``
+        (:func:`~cablexsec.io.global_provenance.read_cabledyn_log`).
+    wave_grid_check : {"error", "warn"}
+        What a line read with wave kinematics outside the wave grid, or from
+        an under-resolved grid, does: raise
+        :class:`~cablexsec.exceptions.WaveKinematicsError` (default) or warn
+        (:class:`~cablexsec.provenance.WaveKinematicsWarning`). Only the line
+        read counts; other lines and an unknown record pass
+        (:func:`~cablexsec.io.global_provenance.check_wave_kinematics`).
+    wave_grid_tolerance : float
+        Largest accepted spectrally weighted velocity ratio (rms wave velocity
+        over that at the surface) of the line's nodes outside the grid;
+        default 0.01. A record without the ratio counts any node outside.
 
     Returns
     -------
@@ -3242,6 +3290,18 @@ def read_cabledyn_sections(
     # own clock (static without TMax or with TMax 0); OpenFAST marches on the
     # host's clock whatever the deck's TMax.
     coupled_run = paths["main"].name.endswith(".CD.out")
+    # The wave provenance first: a refused line fails before the output is read.
+    global_record = cabledyn_provenance(
+        root, log=log, host=None if coupled_run else "standalone"
+    )
+    checks["wave_kinematics"] = check_wave_kinematics(
+        global_record,
+        line_id,
+        wave_grid_check=wave_grid_check,
+        wave_grid_tolerance=wave_grid_tolerance,
+        where=paths["main"].name,
+        stacklevel=3,
+    ).to_record()
     checks["route"] = (
         "OpenFAST (.CD.out)" if coupled_run else "standalone driver (.out)"
     )
@@ -4428,8 +4488,10 @@ def read_cabledyn_sections(
                     else "external pressure declared zero",
                     "histories inherit the global model's discretisation, "
                     "environmental and boundary assumptions",
+                    global_record.summary(line_id),
                 ),
             ),
+            global_provenance=global_record,
         )
     return CableDynRead(
         histories=MappingProxyType(histories),
@@ -4437,6 +4499,7 @@ def read_cabledyn_sections(
         deck=deck_obj,
         line_id=line_id,
         checks=MappingProxyType(checks),
+        provenance=global_record,
     )
 
 
