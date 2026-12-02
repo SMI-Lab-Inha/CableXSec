@@ -449,7 +449,20 @@ class GlobalProvenance:
                     )
                 )
             else:
-                parts.append(f"line {line_id}: {_line_text(record)}")
+                # A resolution finding concerns every line in the water, also
+                # when the record flags only another line.
+                others = tuple(
+                    f
+                    for f in self.all_resolution_findings
+                    if f not in record.resolution_flags
+                )
+                own = record.outside or bool(record.resolution_flags)
+                text = (
+                    _line_text(record) if own or not others else "inside the wave grid"
+                )
+                if others:
+                    text += "; resolution findings of the grid: " + "; ".join(others)
+                parts.append(f"line {line_id}: {text}")
         if line_id is not None and self.waves.route == "seastate_spectral":
             record = self.line(line_id)
             velocity = None if record is None else record.dropped_velocity_variance_max

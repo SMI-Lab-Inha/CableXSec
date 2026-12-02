@@ -846,3 +846,19 @@ def test_command_line_prints_the_unknown_provenance_note(
     assert batch_main([str(path), "--output-directory", str(tmp_path / "o")]) == 0
     printed = capsys.readouterr().out
     assert printed.count("note: global-analysis provenance unknown") == 1
+
+
+def test_line_summary_names_a_resolution_finding_of_another_line():
+    """A coarse grid across the sea concerns every line in the water: the
+    analysed line's summary names it even when only another line is flagged,
+    as the policy does (review of #76)."""
+    record = read_cabledyn_provenance(_sidecar("grid_mooring_resolution"))
+    text = record.summary(1)
+    assert "no resolution flags" not in text
+    assert "line 1: inside the wave grid; resolution findings of the grid: " in text
+    for finding in record.all_resolution_findings:
+        assert finding in text
+    # the flagged line keeps its own wording, without repeating the finding
+    flagged = record.summary(2)
+    assert "resolution flags: " in flagged
+    assert "resolution findings of the grid" not in flagged
