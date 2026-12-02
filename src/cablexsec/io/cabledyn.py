@@ -4,8 +4,9 @@ r"""CableDyn output reader: section histories for local fatigue.
 
 Reads the standalone CableDyn driver files (``<root>.out``,
 ``<root>.Line<L>.p.out``, ``<root>.Line<L>.t.out``, ``<root>.static.out``,
-``<root>.elements.out``) or the OpenFAST module file ``<root>.CD.out`` together
-with the deck, and returns the history of selected material sections in the
+``<root>.elements.out``) or the OpenFAST module file ``<root>.CD.out``
+(FAST.Farm ``<root>.FarmCD.out``, the same layout) together with the deck,
+and returns the history of selected material sections in the
 form the time-history CSV path of CableXSec produces: time, effective tension, two
 signed bending-curvature components in a local section frame, and, where the
 global model provides them, torsion and external pressure. The range graph
@@ -2549,11 +2550,20 @@ def _is_cabledyn_main_table(path: Path) -> bool:
 
 def _discover(out_root: Path, line_id: int) -> dict[str, Path]:
     standalone = Path(f"{out_root}.out")
-    coupled = Path(f"{out_root}.CD.out")
+    turbine = Path(f"{out_root}.CD.out")
+    farm = Path(f"{out_root}.FarmCD.out")
+    if turbine.is_file() and farm.is_file():
+        raise CableSchemaError(
+            f"both {turbine.name} (OpenFAST) and {farm.name} (FAST.Farm) exist; "
+            "name one output root"
+        )
+    # OpenFAST's <root>.CD.out or FAST.Farm's <root>.FarmCD.out: the same layout
+    # (CableDyn doc/outputs.rst), the host's clock.
+    coupled, prefix = (farm, ".FarmCD") if farm.is_file() else (turbine, ".CD")
     driver_run = standalone.is_file()
     if driver_run and coupled.is_file():
-        # OpenFAST always writes its glue-code table <root>.out next to
-        # CableDyn's <root>.CD.out: only a CableDyn driver table there is a
+        # OpenFAST and FAST.Farm always write their glue-code table <root>.out
+        # next to CableDyn's file: only a CableDyn driver table there is a
         # second CableDyn run under the same root.
         if _is_cabledyn_main_table(standalone):
             raise CableSchemaError(
@@ -2578,15 +2588,16 @@ def _discover(out_root: Path, line_id: int) -> dict[str, Path]:
     elif coupled.is_file():
         files["main"] = coupled
         for role, suffix in (
-            ("static", ".CD.static.out"),
-            ("range", f".CD.Line{line_id}.range.out"),
+            ("static", f"{prefix}.static.out"),
+            ("range", f"{prefix}.Line{line_id}.range.out"),
         ):
             candidate = Path(f"{out_root}{suffix}")
             if candidate.is_file():
                 files[role] = candidate
     else:
         raise FileNotFoundError(
-            f"no CableDyn output {standalone.name} or {coupled.name} next to {out_root}"
+            f"no CableDyn output {standalone.name}, {turbine.name} or {farm.name} "
+            f"next to {out_root}"
         )
     return files
 
@@ -3161,8 +3172,9 @@ def read_cabledyn_sections(
     Parameters
     ----------
     out_root : str or pathlib.Path
-        Output root given to the driver (``<root>.out`` and its line files) or
-        the OpenFAST root (``<root>.CD.out``).
+        Output root given to the driver (``<root>.out`` and its line files),
+        the OpenFAST root (``<root>.CD.out``) or the FAST.Farm root
+        (``<root>.FarmCD.out``).
     deck : str, pathlib.Path or CableDynDeck
         The deck that produced the run.
     sections : mapping of str to float
@@ -3292,7 +3304,9 @@ def read_cabledyn_sections(
     # The route that wrote the output: the standalone driver runs the deck's
     # own clock (static without TMax or with TMax 0); OpenFAST marches on the
     # host's clock whatever the deck's TMax.
-    coupled_run = paths["main"].name.endswith(".CD.out")
+    main_name = paths["main"].name
+    farm_run = main_name.endswith(".FarmCD.out")
+    coupled_run = farm_run or main_name.endswith(".CD.out")
     # The wave provenance first: a refused line fails before the output is read.
     global_record = replace(
         cabledyn_provenance(paths["main"], log=log), line_id=line_id
@@ -3306,7 +3320,11 @@ def read_cabledyn_sections(
         stacklevel=3,
     ).to_record()
     checks["route"] = (
-        "OpenFAST (.CD.out)" if coupled_run else "standalone driver (.out)"
+        "FAST.Farm (.FarmCD.out)"
+        if farm_run
+        else "OpenFAST (.CD.out)"
+        if coupled_run
+        else "standalone driver (.out)"
     )
     if not coupled_run and not (
         deck_obj.t_max_s is not None and deck_obj.t_max_s > 0.0

@@ -828,3 +828,23 @@ def test_components_route_records_the_twist_where_it_is_written(tmp_path):
     assert read.histories["mid"].torque_Nm is None
     assert "'upper'" in read.checks["torsion"]["material_twist"]
     assert "'mid'" not in read.checks["torsion"]["material_twist"]
+
+
+def test_fast_farm_root_is_read_like_openfast(tmp_path):
+    """FAST.Farm writes CableDyn's table as ``<root>.FarmCD.out`` with the
+    ``.CD.out`` layout (CableDyn doc/outputs.rst): the same histories, on the
+    host's clock, with its static and record files under the same prefix."""
+    root, deck = _openfast_case(tmp_path, 0.1, dt="0.08", t_max="0.0")
+    turbine = read_cabledyn_sections(root, deck, {"s": 4.95}, pressure="none")
+    (tmp_path / "of.CD.out").rename(tmp_path / "of.FarmCD.out")
+    farm = read_cabledyn_sections(root, deck, {"s": 4.95}, pressure="none")
+    assert farm.checks["route"] == "FAST.Farm (.FarmCD.out)"
+    assert farm.checks["deck_dtM_s"] == 0.08 and farm.checks["time_step_s"] == 0.1
+    np.testing.assert_array_equal(
+        farm.histories["s"].curvature_norm_1_m,
+        turbine.histories["s"].curvature_norm_1_m,
+    )
+    assert farm.provenance.host == "fast.farm"
+    (tmp_path / "of.CD.out").write_text("Time\n(s)\n", encoding="utf-8")
+    with pytest.raises(CableSchemaError, match="name one output root"):
+        read_cabledyn_sections(root, deck, {"s": 4.95}, pressure="none")

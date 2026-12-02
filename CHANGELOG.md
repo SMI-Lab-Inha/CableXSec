@@ -34,6 +34,9 @@ All notable changes to CableXSec are recorded in this file. The format follows
   `WaveKinematicsWarning` (`"warn"`). Nodes of other lines outside
   the grid pass without a warning and are recorded. A missing record never fails a read: its
   fields are recorded as unknown.
+- `read_cabledyn_sections` reads FAST.Farm's CableDyn table `<root>.FarmCD.out` (with
+  `<root>.FarmCD.static.out` and its range file), which has the `.CD.out` layout, on the host's
+  clock; `checks["route"]` names it. A root with both a `.CD.out` and a `.FarmCD.out` is refused.
 - Sea-state batch: `SeaStateBatchOptions.wave_grid_check` and `wave_grid_tolerance`,
   `SeaStateRun.log` (run key `log` in JSON); the manifest writes each run's record
   (`runs[i].global_provenance`) and policy outcome (`runs[i].checks.wave_kinematics`), and names

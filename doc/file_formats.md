@@ -540,7 +540,8 @@ Driver and OpenFAST module runs write CableDyn 0.1.x output.
 `cx.read_cabledyn_sections(out_root, deck, {"name": arc_length_m, ...})` reads
 the output files of one run together with the deck: `<root>.out`,
 `<root>.Line<L>.p.out`, `<root>.Line<L>.t.out`, `<root>.static.out` and
-`<root>.elements.out`, or `<root>.CD.out` from OpenFAST. It rebuilds the
+`<root>.elements.out`, or `<root>.CD.out` from OpenFAST (`<root>.FarmCD.out`
+from FAST.Farm, the same layout). It rebuilds the
 signed curvature vector of each named section from the tangent channels or
 node positions. It returns a `CableDynSectionHistory` per section with the
 effective tension, rotation curvature components, hydrostatic pressure,

@@ -35,6 +35,8 @@ torsion); where a later release changed a channel, the item says so.
   reference arcs, cubic-Hermite route). OpenFAST (`CompMooring = 5`):
   `<root>.CD.out` with a header `Time` and a units row, and
   `<root>.CD.static.out`; there are no per-line position or tension files.
+  FAST.Farm writes the same two files as `<root>.FarmCD.out` and
+  `<root>.FarmCD.static.out`, read the same way.
   Fields are
   TAB-separated; values have 8 significant digits, time 17. The standalone
   output step is `dtM` and a run ends at `TMax` (a deck without `TMax`, or with
