@@ -342,6 +342,21 @@ def test_load_rejects_corruption_and_native_missing_file(tmp_path):
         cx.Project.load(tmp_path / "missing")
 
 
+def test_save_and_load_name_a_directory_on_every_platform(tmp_path):
+    folder = tmp_path / "results"
+    folder.mkdir()
+    with pytest.raises(
+        IsADirectoryError, match="Project.save needs a project file path"
+    ):
+        project().save(folder)
+    with pytest.raises(
+        IsADirectoryError, match="Project.load needs a project file path"
+    ):
+        cx.Project.load(folder)
+    assert list(folder.iterdir()) == []
+    assert not list(tmp_path.glob(".cablexsec-*.tmp"))
+
+
 @pytest.mark.parametrize(
     "mutation",
     [

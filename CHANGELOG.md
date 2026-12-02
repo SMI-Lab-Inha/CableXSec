@@ -8,6 +8,12 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `Project.save` and `Project.load` given a directory raise `IsADirectoryError` naming the path
+  on every platform; on Windows `save` raised `PermissionError` (WinError 5) from the final
+  replacement and `load` raised `PermissionError`.
+
 ## [0.2.3] - 2026-12-03
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for
