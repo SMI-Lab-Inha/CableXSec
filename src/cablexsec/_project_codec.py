@@ -76,7 +76,7 @@ _TYPES: dict[str, Any] = {
         BendingLawExport,
         IwanBendingLaw,
         SlipScaleTable,
-        # The global-analysis provenance of a series (CableXSec 0.2.3).
+        # The global-analysis provenance of a series.
         GlobalProvenance,
         WaveRecord,
         WaveGrid,

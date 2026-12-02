@@ -529,8 +529,8 @@ def test_the_series_of_a_section_reports_its_line(tmp_path):
         ("OrcaFlex 11.6e", ("orcaflex", "11.6e")),
         ("# exported by OrcaFlex version 11.5c", ("orcaflex", "11.5c")),
         ("OrcaFlex", ("orcaflex", None)),
-        ("CableDyn v0.4.3", ("cabledyn", "0.4.3")),
-        ("Running CableDyn (v0.4.4, 2026-12-02).", ("cabledyn", "0.4.4")),
+        ("CableDyn v1.2.0", ("cabledyn", "1.2.0")),
+        ("Running CableDyn (v1.3.1, 2026-12-02).", ("cabledyn", "1.3.1")),
         ("station 3 of a CableDyn run", ("cabledyn", None)),
         # the solver named first is the one that wrote the export
         ("CableDyn 0.4.3 run, compared with OrcaFlex 11.6e", ("cabledyn", "0.4.3")),

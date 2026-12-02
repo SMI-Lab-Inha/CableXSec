@@ -1223,7 +1223,7 @@ def solver_from_text(text: str) -> tuple[str, str | None] | None:
     """Recognise a solver name and version in a line of text.
 
     ``"OrcaFlex 11.6e"`` gives ``("orcaflex", "11.6e")``, ``"CableDyn
-    v0.4.3"`` gives ``("cabledyn", "0.4.3")``; a name without a version gives
+    v1.2.0"`` gives ``("cabledyn", "1.2.0")``; a name without a version gives
     ``None`` for it; text naming neither gives ``None``. When the text names
     both, the one named first is taken (``"CableDyn 0.4.3, compared with
     OrcaFlex 11.6e"`` is CableDyn).
