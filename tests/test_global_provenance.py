@@ -17,6 +17,7 @@ import math
 import pickle
 import shutil
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,7 @@ from test_cabledyn_reader import _bending_case, _write_case
 from test_sea_state_batch import _runs
 
 import cablexsec as cx
+from cablexsec._project_codec import pack, unpack
 from cablexsec.analysis.sea_state_batch import (
     SeaStateBatchOptions,
     SeaStateRun,
@@ -62,6 +64,13 @@ DATA = Path(__file__).parent / "data" / "provenance"
 
 def _sidecar(name: str) -> Path:
     return DATA / f"{name}.CD.provenance.json"
+
+
+def _driver_sidecar(root) -> Path:
+    """The record CableDyn's standalone driver writes beside <root>.out."""
+    path = provenance_sidecar(Path(f"{root}.out"))
+    assert path.name == f"{Path(root).name}.CD.provenance.json"
+    return path
 
 
 def _quiet_check(record, line_id, **options):
@@ -194,6 +203,54 @@ def test_an_unfinished_run_warns():
     assert "the run did not finish" in record.summary(1)
 
 
+def test_a_stopped_restarted_run_warns_and_keeps_its_record():
+    with pytest.warns(UnfinishedRunWarning, match="ended on an error"):
+        record = read_cabledyn_provenance(_sidecar("stopped_restart"))
+    assert record.status == "stopped"
+    assert record.restarted_from_s == 1200.0
+    assert record.to_record()["restarted_from"] == 1200.0
+    assert [line.line_id for line in record.lines] == [1, 2, 3]
+    summary = record.summary(1)
+    assert "the run did not finish" in summary
+    assert "restarted from t = 1200 s" in summary
+
+
+def test_null_point_components_are_read():
+    record = read_cabledyn_provenance(_sidecar("null_xyz"))
+    out = record.line(1).out_of_grid
+    assert out.deepest_xyz_m == (262.1, None, -35.2)
+    assert out.shallowest_xyz_m is None
+    with pytest.raises(WaveKinematicsError, match=r"deepest at \(262\.1, \?, -35\.2\)"):
+        check_wave_kinematics(record, 1)
+
+
+def test_a_record_in_windows_1252_is_read_with_a_note():
+    record = read_cabledyn_provenance(_sidecar("cp1252"))
+    assert record.waves.source_file == "Seegang_ö.dat"
+    assert any("not UTF-8" in note for note in record.notes)
+
+
+@pytest.mark.parametrize(
+    ("result", "record", "host"),
+    [
+        ("x3.CD.out", "x3.CD.provenance.json", "openfast"),
+        ("farm.FarmCD.out", "farm.FarmCD.provenance.json", "fast.farm"),
+        ("lw24.out", "lw24.CD.provenance.json", "standalone"),
+    ],
+)
+def test_the_record_is_found_beside_each_result_file(tmp_path, result, record, host):
+    result_file = tmp_path / result
+    assert provenance_sidecar(result_file) == tmp_path / record
+    bare = cabledyn_provenance(result_file)
+    assert (bare.origin, bare.solver, bare.host) == ("output", "cabledyn", host)
+    assert record in bare.notes[0]
+    source = DATA / "farm.FarmCD.provenance.json" if "Farm" in result else None
+    shutil.copy(source or _sidecar("grid_clean"), tmp_path / record)
+    found = cabledyn_provenance(result_file)
+    assert found.origin == "sidecar"
+    assert Path(found.origin_file).name == record
+
+
 # --------------------------------------------------------------------------- #
 # Policy                                                                      #
 # --------------------------------------------------------------------------- #
@@ -206,6 +263,8 @@ def test_an_unfinished_run_warns():
         ("grid_cable_outside_deep", "pass", ()),
         ("grid_cable_no_ratio", "affected", ()),
         ("grid_cable_resolution", "affected", ()),
+        # a coarse grid across the sea concerns every line in the water
+        ("grid_mooring_resolution", "affected", ("2",)),
         ("spectral", "pass", ()),
     ],
 )
@@ -300,7 +359,9 @@ def test_log_with_mooring_lines_outside_the_grid():
     assert (record.host, record.host_version) == ("openfast", "4.1.2")
     assert record.waves.route == "seastate_grid"
     assert record.grid is not None and record.grid.wave_grid_check == "warn"
-    assert record.lines_complete
+    # under waveGridCheck warn CableDyn warns once: a line not named in that
+    # warning may have left the grid later, so the list is not complete
+    assert not record.lines_complete
     assert [line.line_id for line in record.lines] == [2, 3]
     out = record.line(3).out_of_grid
     assert out.n_nodes_max == 18
@@ -309,22 +370,41 @@ def test_log_with_mooring_lines_outside_the_grid():
     assert out.shallowest_xyz_m == (126.09, 218.4, -121.47)
     assert out.weighted_velocity_ratio_max is None
     assessment = _quiet_check(record, 1)
-    assert assessment.status == "pass"
+    assert assessment.status == "unknown"
     assert assessment.other_lines_affected == ("2", "3")
     with pytest.raises(WaveKinematicsError, match="line 2 .*18 node"):
         check_wave_kinematics(record, 2)
 
 
-def test_log_with_a_resolution_error_on_the_cable():
-    record = read_cabledyn_log(DATA / "cable_resolution_error.log")
+@pytest.mark.parametrize("name", ["cable_resolution_error", "resolution_35b0c8f"])
+def test_log_with_a_resolution_error_on_the_cable(name):
+    record = read_cabledyn_log(DATA / f"{name}.log")
     assert record.grid.wave_grid_check == "error"
-    assert record.line(1).resolution_flags == (
-        "NY = 2 (3 points 250 m apart in y) under long-crested waves at 30 deg",
-    )
+    flag = "NY = 2 (3 points 250 m apart in y) under long-crested waves at 30 deg"
+    assert record.line(1).resolution_flags == (flag,)
+    assert record.resolution_findings == (flag,)
     assert record.line(1).out_of_grid is None
     assert any("stopped the run" in note for note in record.notes)
-    with pytest.raises(WaveKinematicsError, match="cable_resolution_error.log"):
+    with pytest.raises(WaveKinematicsError, match=f"{name}.log"):
         check_wave_kinematics(record, 1)
+
+
+def test_current_resolution_message_lists_every_line_in_the_water():
+    record = read_cabledyn_log(DATA / "cable_resolution_error.log")
+    assert [line.line_id for line in record.lines] == [1, 2, 3]
+    assert record.line(1).n_nodes is None
+    assert record.lines_complete
+
+
+def test_a_resolution_finding_affects_a_line_the_message_does_not_name():
+    record = read_cabledyn_log(DATA / "wavemod6_resolution_warn.log")
+    (finding,) = record.resolution_findings
+    assert "externally supplied wave kinematics (WaveMod 6)" in finding
+    assert record.line(1) is None
+    assert not record.lines_complete
+    with pytest.raises(WaveKinematicsError, match="WaveMod 6") as caught:
+        check_wave_kinematics(record, 1)
+    assert "every line in the water" in str(caught.value)
 
 
 @pytest.mark.parametrize("name", ["old_format", "truncated_warn"])
@@ -346,17 +426,13 @@ def test_log_without_grid_messages_gives_no_wave_route():
 
 
 def test_discovery_prefers_the_provenance_file_to_the_log(tmp_path):
-    root = tmp_path / "x3"
-    assert provenance_sidecar(root).name == "x3.CD.provenance.json"
-    record = cabledyn_provenance(root, log=DATA / "moorings_warn.log")
+    result = tmp_path / "x3.CD.out"
+    record = cabledyn_provenance(result, log=DATA / "moorings_warn.log")
     assert record.origin == "log"
-    shutil.copy(_sidecar("grid_clean"), provenance_sidecar(root))
-    record = cabledyn_provenance(root, log=DATA / "moorings_warn.log")
+    shutil.copy(_sidecar("grid_clean"), provenance_sidecar(result))
+    record = cabledyn_provenance(result, log=DATA / "moorings_warn.log")
     assert record.origin == "sidecar"
     assert "not read" in record.notes[-1]
-    bare = cabledyn_provenance(tmp_path / "other", host="standalone")
-    assert (bare.origin, bare.solver, bare.host) == ("output", "cabledyn", "standalone")
-    assert "other.CD.provenance.json" in bare.notes[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -390,7 +466,7 @@ def test_reader_without_a_record_carries_an_unknown_provenance(tmp_path):
 
 def test_reader_passes_a_run_whose_moorings_left_the_grid(tmp_path):
     root, deck = _case(tmp_path)
-    shutil.copy(_sidecar("grid_moorings_outside"), provenance_sidecar(root))
+    shutil.copy(_sidecar("grid_moorings_outside"), _driver_sidecar(root))
     with warnings.catch_warnings():
         warnings.simplefilter("error", WaveKinematicsWarning)
         read = read_cabledyn_sections(root, deck, {"s": 4.0})
@@ -406,7 +482,7 @@ def test_reader_passes_a_run_whose_moorings_left_the_grid(tmp_path):
 
 def test_reader_refuses_or_warns_when_the_cable_left_the_grid(tmp_path):
     root, deck = _case(tmp_path)
-    shutil.copy(_sidecar("grid_cable_outside"), provenance_sidecar(root))
+    shutil.copy(_sidecar("grid_cable_outside"), _driver_sidecar(root))
     with pytest.raises(WaveKinematicsError, match=r"pv\.out: line 1"):
         read_cabledyn_sections(root, deck, {"s": 4.0})
     with pytest.warns(WaveKinematicsWarning, match="line 1"):
@@ -427,7 +503,21 @@ def test_reader_falls_back_to_the_run_log(tmp_path):
         root, deck, {"s": 4.0}, log=DATA / "moorings_warn.log"
     )
     assert read.provenance.origin == "log"
-    assert read.checks["wave_kinematics"]["status"] == "pass"
+    assert read.checks["wave_kinematics"]["status"] == "unknown"
+
+
+def test_the_series_of_a_section_reports_its_line(tmp_path):
+    root, deck = _case(tmp_path)
+    shutil.copy(_sidecar("grid_moorings_outside"), _driver_sidecar(root))
+    read = read_cabledyn_sections(root, deck, {"s": 4.0}, pressure="none")
+    assert read.provenance.line_id == 1
+    series = read.histories["s"].to_load_case_series(0.01)
+    cable = cx.load_cable(cx.iea_task49_66kv_yaml_path(), geometry_override=None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = cx.fatigue_from_series(cable, series, n_fibres=8)
+    (line,) = [i for i in result.provenance.limitations if "global analysis" in i]
+    assert "line 1: inside the wave grid, no resolution flags" in line
 
 
 # --------------------------------------------------------------------------- #
@@ -442,6 +532,9 @@ def test_reader_falls_back_to_the_run_log(tmp_path):
         ("CableDyn v0.4.3", ("cabledyn", "0.4.3")),
         ("Running CableDyn (v0.4.4, 2026-12-02).", ("cabledyn", "0.4.4")),
         ("station 3 of a CableDyn run", ("cabledyn", None)),
+        # the solver named first is the one that wrote the export
+        ("CableDyn 0.4.3 run, compared with OrcaFlex 11.6e", ("cabledyn", "0.4.3")),
+        ("OrcaFlex 11.6e, compared with CableDyn 0.4.3", ("orcaflex", "11.6e")),
         ("time history", None),
     ],
 )
@@ -526,6 +619,106 @@ def test_station_table_records_cabledyn(tmp_path):
     assert declared_provenance(record) is record
 
 
+def test_exchange_csv_carries_the_record(tmp_path):
+    series = cx.read_time_history_csv(
+        _csv(tmp_path), global_provenance="OrcaFlex 11.6e"
+    )
+    path = cx.write_series_csv(series, tmp_path / "exchange.csv")
+    assert path.read_text("utf-8").startswith("# global_provenance: {")
+    back = cx.read_series_csv(path)
+    assert back.global_provenance == series.global_provenance
+    np.testing.assert_array_equal(back.tension_N, series.tension_N)
+    # a full CableDyn record survives too, and a series without one writes the
+    # plain table as before
+    full = replace(read_cabledyn_provenance(_sidecar("grid_cable_outside")), line_id=1)
+    cx.write_series_csv(replace(series, global_provenance=full), path)
+    assert cx.read_series_csv(path).global_provenance == full
+    cx.write_series_csv(replace(series, global_provenance=None), path)
+    assert path.read_text("utf-8").startswith("time_s,")
+    assert cx.read_series_csv(path).global_provenance is None
+    # an export that names no solver records nothing: the plain table, as
+    # earlier releases wrote it
+    undeclared = cx.read_time_history_csv(_csv(tmp_path))
+    assert undeclared.global_provenance.origin == "none"
+    cx.write_series_csv(undeclared, path)
+    assert path.read_text("utf-8").startswith("time_s,")
+
+
+def test_record_survives_its_json_form():
+    for name in ("grid_cable_outside", "standalone_deck", "null_xyz", "spectral"):
+        record = replace(read_cabledyn_provenance(_sidecar(name)), line_id=1)
+        assert GlobalProvenance.from_record(record.to_record()) == record
+    log = read_cabledyn_log(DATA / "wavemod6_resolution_warn.log")
+    assert GlobalProvenance.from_record(json.loads(json.dumps(log.to_record()))) == log
+
+
+# --------------------------------------------------------------------------- #
+# Projects                                                                    #
+# --------------------------------------------------------------------------- #
+def _synthetic_series():
+    t = np.linspace(0, 20, 41)
+    return cx.LoadCaseSeries(
+        t,
+        0.006 * np.sin(t),
+        np.zeros_like(t),
+        np.full_like(t, 8e4),
+        tension_kind="true",
+        source="test load",
+    )
+
+
+def test_a_series_without_a_record_encodes_as_before():
+    """Saved projects keep their fingerprints: no new key for a plain series."""
+    packed = pack(_synthetic_series())
+    assert set(packed["fields"]) == {
+        "time_s",
+        "curvature_x_1_m",
+        "curvature_y_1_m",
+        "tension_N",
+        "temperature_C",
+        "source",
+        "provenance",
+        "tension_kind",
+        "axial_strain",
+        "axial_strain_kind",
+    }
+    assert unpack(packed).global_provenance is None
+
+
+def test_a_project_saves_a_reader_series_with_its_record(tmp_path):
+    reader_series = cx.read_time_history_csv(
+        _csv(tmp_path), global_provenance="OrcaFlex 11.6e"
+    )
+    full = read_cabledyn_provenance(_sidecar("grid_moorings_outside"))
+    p = cx.Project("provenance")
+    p.set_model(
+        "cable", cx.CableModel.from_yaml(cx.inter_array_single_core_yaml_path())
+    )
+    p.set_load_case("export", reader_series)
+    p.set_load_case("coupled", replace(reader_series, global_provenance=full))
+    p.set_load_case("plain", _synthetic_series())
+    p.set_analysis(
+        cx.AnalysisRequest(
+            name="fatigue",
+            model="cable",
+            settings=cx.FatigueSettings(n_fibres=8),
+            load_case="coupled",
+        )
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        record = p.run("fatigue")
+    assert record.series.global_provenance == full
+    path = p.save(tmp_path / "p.cxproj")
+    restored = cx.Project.load(path)
+    assert restored.load_cases["export"].global_provenance == (
+        reader_series.global_provenance
+    )
+    assert restored.load_cases["coupled"].global_provenance == full
+    assert restored.load_cases["plain"].global_provenance is None
+    assert not restored.is_stale(restored.records[0])
+
+
 # --------------------------------------------------------------------------- #
 # Report: the sea-state batch manifest                                        #
 # --------------------------------------------------------------------------- #
@@ -543,7 +736,7 @@ def test_manifest_records_every_run_and_notes_the_unknown_once(
     tmp_path, cable, stiffness
 ):
     runs = _runs(tmp_path, stiffness)
-    shutil.copy(_sidecar("grid_moorings_outside"), provenance_sidecar(runs[0].out_root))
+    shutil.copy(_sidecar("grid_moorings_outside"), _driver_sidecar(runs[0].out_root))
     options = SeaStateBatchOptions(
         tension_basis="true", n_fibres=8, friction_model="direction_tied"
     )

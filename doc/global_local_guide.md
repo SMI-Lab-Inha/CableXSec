@@ -545,18 +545,24 @@ record of how the run was made (`GlobalProvenance`):
 | grid | `NX`, `NY`, `NZ`, half-widths, `Z_Depth` and CableDyn's `waveGridCheck` mode |
 | per line | nodes outside the grid (largest count, first time, deepest and shallowest node, largest spectrally weighted velocity ratio), grid resolution flags, and on the spectral route the largest dropped velocity and acceleration variance |
 
-The record comes from, in order: the file CableDyn writes next to its output,
-`<root>.CD.provenance.json` (schema `cabledyn.provenance/1`); the wave-grid
+The record comes from, in order: the file CableDyn writes beside its result
+file, named after it without `.out` (`x.CD.out` gives `x.CD.provenance.json`,
+`x.FarmCD.out` `x.FarmCD.provenance.json`, the standalone driver's `x.out`
+`x.CD.provenance.json`; schema `cabledyn.provenance/1`); the wave-grid
 messages of the run log, when the log is passed (`log=` of
 `read_cabledyn_sections`, `SeaStateRun.log`, the run key `log` in JSON); or the
-output alone, which shows only that CableDyn wrote it (and the standalone
-driver for `<root>.out`). The log names the lines with nodes outside the grid
-or between grid points, but not their weighted velocity ratio; a log message
-that names no lines, or cuts its list short, leaves the other lines unknown.
+result file alone, which shows only that CableDyn wrote it and in which
+host. The log names the lines with nodes outside the grid and the lines that
+sample a coarse grid in the water, but not their weighted velocity ratio. A
+log message that names no lines or cuts its list short leaves the other lines
+unknown, and so does a run under `waveGridCheck warn`: CableDyn then warns
+once, so a line not named in that warning may have left the grid later.
 A record of another schema version, or with a field of the wrong type or an
 unknown value of an enumerated field, is refused with the field named; keys the
 schema does not define are ignored. A record of a run that did not finish
-(`status` `init`) warns (`UnfinishedRunWarning`).
+(`status` `init`) or ended on an error (`stopped`) warns
+(`UnfinishedRunWarning`) and is kept; `restarted_from` records the checkpoint
+a restarted run began from.
 
 **Policy.** Only the analysed line counts. The read is refused
 (`WaveKinematicsError`; `wave_grid_check="error"`, the default) or warned about
@@ -566,8 +572,11 @@ schema does not define are ignored. A record of a run that did not finish
   rms wave velocity at the node over that at the surface, integrated over the
   sea's spectrum) exceeds `wave_grid_tolerance` (default 0.01; a record without
   the ratio, such as a log, counts any node outside), or
-- a grid resolution flag (the record gives no measure for these, so any flag
-  counts).
+- a grid resolution finding, on any line or stated for the run by a log: a
+  grid with three points across a sea that varies along that axis
+  interpolates the kinematics wherever the lines (and the hull members)
+  sample it in the water, so the finding concerns every line in the water,
+  named or not. The record gives no measure for it, so any finding counts.
 
 At a ratio of 0.01 the wave velocity at the node is a hundredth of that at the
 surface, and the wave drag, quadratic in it, about a ten-thousandth. Nodes of
@@ -580,8 +589,9 @@ passes with the status `unknown`.
 `CableDynSectionHistory.global_provenance` hold the record, and the series of
 `to_load_case_series` carry it on. `checks["wave_kinematics"]` holds the policy
 outcome (`status` `pass`, `affected` or `unknown`, the reasons, notes and other
-lines). The history's provenance limitations and the provenance of
-`fatigue_from_series` give a one-line summary, for example
+lines). The record also holds the analysed line, so the history's
+provenance limitations and the provenance of `fatigue_from_series` give a
+one-line summary of it, for example
 `global analysis: CableDyn 0.4.4 (OpenFAST 4.1.2); waves seastate_grid,
 components 9f3c2a71b4e05d18; line 1: inside the wave grid, no resolution
 flags`, where the fingerprint stands for the seed a coupled run does not
@@ -589,7 +599,8 @@ record (a standalone run gives `seed 123456789, RANLUX`). The batch manifest wri
 `runs[i].global_provenance` and the outcome under
 `runs[i].checks.wave_kinematics`; runs without a record are named once in the
 manifest's `notes`, which the command line prints. The record checks the read
-and does not enter `inputs_sha256` or the assessment digests.
+and does not enter `inputs_sha256` or the assessment digests. The exchange CSV
+(`write_series_csv`) and project files keep it with the series.
 
 Exported histories (`read_time_history_csv`, `read_ascii_columns`,
 `read_cabledyn_station_table`) carry a record too. An export does not record

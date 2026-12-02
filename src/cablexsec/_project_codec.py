@@ -27,6 +27,13 @@ from cablexsec.analysis.stress import StressResult
 from cablexsec.api import MkappaResult, StiffnessResult
 from cablexsec.cables.schema import CableData
 from cablexsec.exceptions import CableInputError
+from cablexsec.io.global_provenance import (
+    GlobalProvenance,
+    LineWaveRecord,
+    OutOfGrid,
+    WaveGrid,
+    WaveRecord,
+)
 from cablexsec.io.series import LoadCaseSeries
 from cablexsec.materials.sn_curves import SNcurve, SWTLifeConstants
 from cablexsec.mechanics.axisymmetric import AxisymmetricResult
@@ -69,8 +76,18 @@ _TYPES: dict[str, Any] = {
         BendingLawExport,
         IwanBendingLaw,
         SlipScaleTable,
+        # The global-analysis provenance of a series (CableXSec 0.2.3).
+        GlobalProvenance,
+        WaveRecord,
+        WaveGrid,
+        LineWaveRecord,
+        OutOfGrid,
     )
 }
+
+#: Fields added after projects were saved: left out when unset, so that the
+#: encoding, and the fingerprint of a saved analysis, stay as before.
+_OMIT_WHEN_NONE = {("LoadCaseSeries", "global_provenance")}
 
 
 @cache
@@ -140,9 +157,16 @@ def pack(value: Any) -> Any:
         and is_dataclass(value)
         and not isinstance(value, type)
     ):
+        name = type(value).__name__
         return {
-            "type": type(value).__name__,
-            "fields": {f.name: pack(getattr(value, f.name)) for f in fields(value)},
+            "type": name,
+            "fields": {
+                f.name: pack(getattr(value, f.name))
+                for f in fields(value)
+                if not (
+                    getattr(value, f.name) is None and (name, f.name) in _OMIT_WHEN_NONE
+                )
+            },
         }
     if isinstance(value, dict) and all(isinstance(k, str) for k in value):
         return {"mapping": {k: pack(v) for k, v in value.items()}}

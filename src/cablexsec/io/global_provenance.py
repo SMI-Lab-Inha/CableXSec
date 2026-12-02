@@ -20,12 +20,15 @@ wavelength. :class:`GlobalProvenance` records, per run and per line:
 
 Sources, in order:
 
-1. the record CableDyn writes next to its output, ``<root>.CD.provenance.json``
-   (schema ``cabledyn.provenance/1``, :func:`read_cabledyn_provenance`);
+1. the record CableDyn writes beside its result file
+   (:func:`provenance_sidecar`: ``x.CD.out`` -> ``x.CD.provenance.json``,
+   ``x.FarmCD.out`` -> ``x.FarmCD.provenance.json``, ``x.out`` ->
+   ``x.CD.provenance.json``; schema ``cabledyn.provenance/1``,
+   :func:`read_cabledyn_provenance`);
 2. failing that, the wave-grid messages of a CableDyn run log
    (:func:`read_cabledyn_log`), when one is given;
-3. failing that, what the output itself shows (CableDyn, and the standalone
-   driver when it wrote ``<root>.out``), with every other field unknown.
+3. failing that, what the result file itself shows (CableDyn and its host),
+   with every other field unknown.
 
 A missing record never fails a read: the unknown fields are listed
 (:attr:`GlobalProvenance.unknown_fields`) and the report says so.
@@ -36,9 +39,10 @@ is refused (``wave_grid_check="error"``, the default) or warned about
 record shows that line with nodes outside the grid whose spectrally weighted
 velocity ratio exceeds ``wave_grid_tolerance`` (default
 :data:`DEFAULT_WAVE_GRID_TOLERANCE`, 1 %; a record without the ratio counts
-any node outside), or with a grid resolution flag. Nodes of other lines (for
-example mooring lines below the grid) are recorded and pass silently, as does
-a line whose record is unknown.
+any node outside), or when the record holds a grid resolution finding, which
+concerns every line in the water. Nodes of other lines outside the grid (for
+example mooring lines below it) are recorded and pass silently, as does a line
+whose record is unknown.
 """
 
 from __future__ import annotations
@@ -51,7 +55,7 @@ import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from cablexsec.exceptions import CableSchemaError, WaveKinematicsError
 from cablexsec.provenance import UnfinishedRunWarning, WaveKinematicsWarning
@@ -90,11 +94,14 @@ DEFAULT_WAVE_GRID_TOLERANCE = 0.01
 
 WaveGridCheck = Literal["error", "warn"]
 Origin = Literal["sidecar", "log", "declared", "output", "none"]
+Point = tuple[float | None, float | None, float | None]
 
 _HOSTS = ("openfast", "fast.farm", "standalone", "capi")
 _ROUTES = ("seastate_grid", "seastate_spectral", "deck", "none")
 _GRID_CHECKS = ("error", "warn")
-_STATUSES = ("init", "complete")
+#: ``init`` until the run ends; ``stopped`` when it ended on an error.
+_STATUSES = ("init", "complete", "stopped")
+_UNFINISHED = ("init", "stopped")
 _FINGERPRINT = re.compile(r"[0-9A-Fa-f]{16}")
 
 
@@ -108,14 +115,14 @@ class OutOfGrid:
     ``n_nodes_max`` is the largest number outside at one time, ``first_time_s``
     the first time any was, ``deepest_xyz_m``/``shallowest_xyz_m`` the deepest
     and shallowest of them, and ``weighted_velocity_ratio_max`` the largest
-    spectrally weighted velocity ratio among them. Any field may be ``None``
-    (not recorded).
+    spectrally weighted velocity ratio among them. Any field, and any
+    coordinate of a point, may be ``None`` (not recorded).
     """
 
     n_nodes_max: int | None = None
     first_time_s: float | None = None
-    deepest_xyz_m: tuple[float, float, float] | None = None
-    shallowest_xyz_m: tuple[float, float, float] | None = None
+    deepest_xyz_m: Point | None = None
+    shallowest_xyz_m: Point | None = None
     weighted_velocity_ratio_max: float | None = None
 
     def to_record(self) -> dict[str, Any]:
@@ -149,12 +156,16 @@ class LineWaveRecord:
     dropped_acceleration_variance_max: float | None = None
 
     @property
-    def affected(self) -> bool:
-        """Whether any node was outside the grid or any resolution flag is set."""
-        outside = self.out_of_grid is not None and (
+    def outside(self) -> bool:
+        """Whether any node of the line was outside the grid."""
+        return self.out_of_grid is not None and (
             self.out_of_grid.n_nodes_max is None or self.out_of_grid.n_nodes_max > 0
         )
-        return outside or bool(self.resolution_flags)
+
+    @property
+    def affected(self) -> bool:
+        """Whether any node was outside the grid or any resolution flag is set."""
+        return self.outside or bool(self.resolution_flags)
 
     def to_record(self) -> dict[str, Any]:
         """The JSON form, in the field names of the CableDyn record."""
@@ -301,25 +312,34 @@ class GlobalProvenance:
     ----------
     origin : {"sidecar", "log", "declared", "output", "none"}
         Where the record comes from: CableDyn's provenance file, a run log, a
-        declaration by the caller or a comment line of the export, the output
-        files alone, or nothing at all.
+        declaration by the caller or a comment line of the export, the result
+        file alone, or nothing at all.
     solver, solver_version : str or None
         ``"cabledyn"``, ``"orcaflex"`` or the name declared; ``None`` unknown.
     host, host_version : str or None
         The program CableDyn ran in: ``"openfast"``, ``"fast.farm"``,
         ``"standalone"`` or ``"capi"``.
     status : str or None
-        ``"complete"``, or ``"init"`` for a run that did not finish.
+        ``"complete"``; ``"init"`` (the run did not finish) or ``"stopped"``
+        (it ended on an error).
+    restarted_from_s : float or None
+        The time of the checkpoint the run restarted from.
     waves : WaveRecord
-        Route, seed, input file and sea parameters (fields ``None`` when not
-        recorded).
+        Route, identity, input file and sea parameters (fields ``None`` when
+        not recorded).
     grid : WaveGrid or None
         The wave grid of a grid-route run.
     lines : tuple of LineWaveRecord, or None
         Per-line findings; ``None`` when the source does not list lines.
     lines_complete : bool
-        ``False`` when the source lists only some of the affected lines (a log
-        message cut short, or one without a per-line list).
+        ``False`` when the source may leave out affected lines (a log message
+        cut short or without a per-line list, or the one warning of a run
+        under ``waveGridCheck warn``).
+    resolution_findings : tuple of str
+        Grid resolution findings of the run as a log states them; with the
+        per-line flags, :attr:`all_resolution_findings`.
+    line_id : int, str or None
+        The analysed line, set by the reader of its histories.
     origin_file, origin_sha256 : str or None
         The file read and its SHA-256.
     notes : tuple of str
@@ -332,10 +352,13 @@ class GlobalProvenance:
     host: str | None = None
     host_version: str | None = None
     status: str | None = None
+    restarted_from_s: float | None = None
     waves: WaveRecord = field(default_factory=WaveRecord)
     grid: WaveGrid | None = None
     lines: tuple[LineWaveRecord, ...] | None = None
     lines_complete: bool = True
+    resolution_findings: tuple[str, ...] = ()
+    line_id: int | str | None = None
     origin_file: str | None = None
     origin_sha256: str | None = None
     notes: tuple[str, ...] = ()
@@ -344,6 +367,14 @@ class GlobalProvenance:
     def wave_route(self) -> str | None:
         """The wave route, ``None`` when not recorded."""
         return self.waves.route
+
+    @property
+    def all_resolution_findings(self) -> tuple[str, ...]:
+        """Every grid resolution finding of the run, of any line, once each."""
+        found = list(self.resolution_findings)
+        for item in self.lines or ():
+            found.extend(f for f in item.resolution_flags if f not in found)
+        return tuple(dict.fromkeys(found))
 
     @property
     def unknown_fields(self) -> tuple[str, ...]:
@@ -381,7 +412,11 @@ class GlobalProvenance:
         return None
 
     def summary(self, line_id: int | str | None = None) -> str:
-        """One line for a report: solver, waves and, given a line, its findings."""
+        """One line for a report: solver, waves and the analysed line's findings.
+
+        ``line_id`` defaults to the analysed line the reader recorded.
+        """
+        line_id = self.line_id if line_id is None else line_id
         if not self.known:
             unknown = ", ".join(self.unknown_fields) or "none"
             solver = _solver_text(self)
@@ -402,10 +437,13 @@ class GlobalProvenance:
         if line_id is not None and self.waves.route == "seastate_grid":
             record = self.line(line_id)
             if record is None:
+                findings = self.all_resolution_findings
                 parts.append(
                     f"line {line_id}: "
                     + (
-                        "no findings"
+                        "resolution findings of the grid: " + "; ".join(findings)
+                        if findings
+                        else "no findings"
                         if self.lines is not None and self.lines_complete
                         else "not covered by the record"
                     )
@@ -423,13 +461,18 @@ class GlobalProvenance:
                     f"line {line_id}: dropped velocity and acceleration variance "
                     f"up to {velocity:.3g} and {acceleration:.3g} of the sea's"
                 )
-        if self.status == "init":
-            parts.append("the run did not finish")
+        if self.restarted_from_s is not None:
+            parts.append(f"restarted from t = {self.restarted_from_s:g} s")
+        if self.status in _UNFINISHED:
+            parts.append(
+                "the run did not finish"
+                + (" (it ended on an error)" if self.status == "stopped" else "")
+            )
         source = Path(self.origin_file).name if self.origin_file else self.origin
         return f"global analysis: {'; '.join(parts)} (provenance from {source})"
 
     def to_record(self) -> dict[str, Any]:
-        """The JSON form written to reports and manifests."""
+        """The JSON form written to reports, manifests and exchange files."""
         return {
             "origin": self.origin,
             "file": None
@@ -440,15 +483,60 @@ class GlobalProvenance:
             "host": self.host,
             "host_version": self.host_version,
             "status": self.status,
+            "restarted_from": self.restarted_from_s,
             "waves": self.waves.to_record(),
             "grid": None if self.grid is None else self.grid.to_record(),
             "lines": None
             if self.lines is None
             else [item.to_record() for item in self.lines],
             "lines_complete": self.lines_complete,
+            "resolution_findings": list(self.resolution_findings),
+            "analysed_line": self.line_id,
             "unknown": list(self.unknown_fields),
             "notes": list(self.notes),
         }
+
+    @classmethod
+    def from_record(cls, data: Mapping[str, Any]) -> GlobalProvenance:
+        """Rebuild a record from :meth:`to_record` (manifest, exchange CSV)."""
+        top = _Fields(dict(data), "global_provenance", Path("global_provenance"))
+        origin = top.text("origin", ("sidecar", "log", "declared", "output", "none"))
+        if origin is None:
+            raise CableSchemaError("global_provenance: origin is required")
+        file = top.child("file")
+        notes = top.data.get("notes") or []
+        findings = top.data.get("resolution_findings") or []
+        for key, values in (("notes", notes), ("resolution_findings", findings)):
+            if not isinstance(values, list) or not all(
+                isinstance(v, str) for v in values
+            ):
+                raise CableSchemaError(f"global_provenance: {key} must be strings")
+        complete = top.data.get("lines_complete", True)
+        if not isinstance(complete, bool):
+            raise CableSchemaError("global_provenance: lines_complete must be a bool")
+        analysed = top.data.get("analysed_line")
+        if analysed is not None and (
+            isinstance(analysed, bool) or not isinstance(analysed, int | str)
+        ):
+            raise CableSchemaError("global_provenance: analysed_line must be an id")
+        return cls(
+            origin=cast(Origin, origin),
+            solver=top.text("solver"),
+            solver_version=top.text("solver_version"),
+            host=top.text("host"),
+            host_version=top.text("host_version"),
+            status=top.text("status", _STATUSES),
+            restarted_from_s=top.number("restarted_from"),
+            waves=_waves(top.child("waves")),
+            grid=_grid(top.child("grid")),
+            lines=_lines(top),
+            lines_complete=complete,
+            resolution_findings=tuple(findings),
+            line_id=analysed,
+            origin_file=None if file is None else file.text("path"),
+            origin_sha256=None if file is None else file.text("sha256"),
+            notes=tuple(notes),
+        )
 
 
 def _same_id(a: int | str | None, b: int | str) -> bool:
@@ -471,14 +559,16 @@ def _solver_text(record: GlobalProvenance) -> str:
     return text
 
 
-def _xyz_text(xyz: tuple[float, float, float] | None) -> str:
-    return "?" if xyz is None else "(" + ", ".join(f"{v:.6g}" for v in xyz) + ") m"
+def _xyz_text(xyz: Point | None) -> str:
+    if xyz is None:
+        return "?"
+    return "(" + ", ".join("?" if v is None else f"{v:.6g}" for v in xyz) + ") m"
 
 
 def _line_text(record: LineWaveRecord) -> str:
     parts = []
     out = record.out_of_grid
-    if out is not None and (out.n_nodes_max is None or out.n_nodes_max > 0):
+    if out is not None and record.outside:
         count = "nodes" if out.n_nodes_max is None else f"{out.n_nodes_max} node(s)"
         text = f"{count} outside the wave grid"
         if out.first_time_s is not None:
@@ -502,9 +592,32 @@ def _line_text(record: LineWaveRecord) -> str:
 # --------------------------------------------------------------------------- #
 # CableDyn provenance file                                                    #
 # --------------------------------------------------------------------------- #
-def provenance_sidecar(out_root: str | Path) -> Path:
-    """The provenance file CableDyn writes for an output root."""
-    return Path(f"{out_root}.CD.provenance.json")
+#: The result-file roots under which CableDyn names its record after the root
+#: itself; any other root (the standalone driver's ``x.out``) takes ``.CD``.
+_HOST_ROOTS = ((".FarmCD", "fast.farm"), (".CD", "openfast"))
+
+
+def provenance_sidecar(result_file: str | Path) -> Path:
+    """The provenance file CableDyn writes beside a result file.
+
+    The record's root is the result file's name without ``.out``:
+    ``x.CD.out`` (OpenFAST) gives ``x.CD.provenance.json``, ``x.FarmCD.out``
+    (FAST.Farm) ``x.FarmCD.provenance.json``; the standalone driver's
+    ``x.out`` gives ``x.CD.provenance.json``.
+    """
+    path = Path(result_file)
+    root = path.name[:-4] if path.name.endswith(".out") else path.name
+    if not root.endswith(tuple(suffix for suffix, _ in _HOST_ROOTS)):
+        root += ".CD"
+    return path.with_name(f"{root}.provenance.json")
+
+
+def _host_of(result_file: Path) -> str:
+    root = result_file.name[:-4] if result_file.name.endswith(".out") else ""
+    for suffix, host in _HOST_ROOTS:
+        if root.endswith(suffix):
+            return host
+    return "standalone"
 
 
 class _Fields:
@@ -555,7 +668,7 @@ class _Fields:
             raise self._error(key, "a finite number")
         return float(value)
 
-    def point(self, key: str) -> tuple[float, float, float] | None:
+    def point(self, key: str) -> Point | None:
         value = self.data.get(key)
         if value is None:
             return None
@@ -563,14 +676,18 @@ class _Fields:
             not isinstance(value, list)
             or len(value) != 3
             or any(
-                isinstance(v, bool)
-                or not isinstance(v, int | float)
-                or not math.isfinite(v)
+                v is not None
+                and (
+                    isinstance(v, bool)
+                    or not isinstance(v, int | float)
+                    or not math.isfinite(v)
+                )
                 for v in value
             )
         ):
-            raise self._error(key, "a list of three finite numbers")
-        return (float(value[0]), float(value[1]), float(value[2]))
+            raise self._error(key, "a list of three finite numbers (or nulls)")
+        x, y, z = (None if v is None else float(v) for v in value)
+        return (x, y, z)
 
     def child(self, key: str) -> _Fields | None:
         value = self.data.get(key)
@@ -579,16 +696,35 @@ class _Fields:
         return _Fields(value, f"{self.where}.{key}", self.path)
 
 
+def _decode(raw: bytes) -> tuple[str, str | None]:
+    """The record's text and, when it is not UTF-8, a note saying so."""
+    try:
+        return raw.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        pass
+    for encoding in ("cp1252", "latin-1"):
+        try:
+            text = raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        return text, (
+            f"the record is not UTF-8; read as {encoding}, so names outside "
+            "ASCII may differ from those the run used"
+        )
+    raise AssertionError("latin-1 decodes every byte")  # pragma: no cover
+
+
 def read_cabledyn_provenance(path: str | Path) -> GlobalProvenance:
-    """Read and check a CableDyn provenance file (``<root>.CD.provenance.json``).
+    """Read and check a CableDyn provenance file (:func:`provenance_sidecar`).
 
     The check is strict on what the schema defines and tolerant of the rest:
     every defined field must have its type (or be ``null``), an enumerated
     field one of its values, and ``schema`` must be
     :data:`PROVENANCE_SCHEMA`; keys the schema does not define are ignored, so
-    a later CableDyn may add fields. A record with ``status`` ``"init"`` (the
-    run did not finish) is read with an
-    :class:`~cablexsec.provenance.UnfinishedRunWarning`.
+    a later CableDyn may add fields. A record whose ``status`` is ``"init"``
+    (the run did not finish) or ``"stopped"`` (it ended on an error) is read
+    with an :class:`~cablexsec.provenance.UnfinishedRunWarning`. A file that
+    is not UTF-8 is read as Windows-1252 (else Latin-1), with a note.
 
     Raises
     ------
@@ -602,9 +738,10 @@ def read_cabledyn_provenance(path: str | Path) -> GlobalProvenance:
     if not p.is_file():
         raise FileNotFoundError(f"CableDyn provenance file not found: {p}")
     raw = p.read_bytes()
+    text, encoding_note = _decode(raw)
     try:
-        data = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
         raise CableSchemaError(
             f"{p.name}: not a JSON provenance record ({error})"
         ) from None
@@ -627,39 +764,21 @@ def read_cabledyn_provenance(path: str | Path) -> GlobalProvenance:
             f"({PROVENANCE_SCHEMA!r})"
         )
     status = top.text("status", _STATUSES)
-    waves = _waves(top.child("waves"))
-    grid_fields = top.child("grid")
-    grid = (
-        None
-        if grid_fields is None
-        else WaveGrid(
-            nx=grid_fields.integer("nx"),
-            ny=grid_fields.integer("ny"),
-            nz=grid_fields.integer("nz"),
-            x_half_width_m=grid_fields.number("x_half_width"),
-            y_half_width_m=grid_fields.number("y_half_width"),
-            z_depth_m=grid_fields.number("z_depth"),
-            wave_grid_check=grid_fields.text("wave_grid_check", _GRID_CHECKS),
+    notes: list[str] = [] if encoding_note is None else [encoding_note]
+    if status in _UNFINISHED:
+        what = (
+            "the run ended on an error"
+            if status == "stopped"
+            else "the run did not finish"
         )
-    )
-    raw_lines = top.data.get("lines")
-    lines: tuple[LineWaveRecord, ...] | None = None
-    if raw_lines is not None:
-        if not isinstance(raw_lines, list):
-            raise CableSchemaError(f"{p.name}: record.lines must be a list or null")
-        lines = tuple(
-            _line_record(_Fields(item, f"record.lines[{i}]", p))
-            for i, item in enumerate(raw_lines)
-        )
-    notes: list[str] = []
-    if status == "init":
         notes.append(
-            "the record has status 'init': the run did not finish, so its "
-            "findings cover only the part of the run before it stopped"
+            f"the record has status {status!r}: {what}, so its findings cover "
+            "only the part of the run before it stopped"
         )
         warnings.warn(
-            f"{p.name}: status 'init': the CableDyn run did not finish; its "
-            "wave-kinematics findings cover only the part before it stopped",
+            f"{p.name}: status {status!r}: the CableDyn run did not finish "
+            f"({what}); its wave-kinematics findings cover only the part before "
+            "it stopped",
             UnfinishedRunWarning,
             stacklevel=2,
         )
@@ -670,12 +789,41 @@ def read_cabledyn_provenance(path: str | Path) -> GlobalProvenance:
         host=top.text("host", _HOSTS),
         host_version=top.text("host_version"),
         status=status,
-        waves=waves,
-        grid=grid,
-        lines=lines,
+        restarted_from_s=top.number("restarted_from"),
+        waves=_waves(top.child("waves")),
+        grid=_grid(top.child("grid")),
+        lines=_lines(top),
         origin_file=str(p.resolve()),
         origin_sha256=hashlib.sha256(raw).hexdigest(),
         notes=tuple(notes),
+    )
+
+
+def _grid(fields: _Fields | None) -> WaveGrid | None:
+    if fields is None:
+        return None
+    return WaveGrid(
+        nx=fields.integer("nx"),
+        ny=fields.integer("ny"),
+        nz=fields.integer("nz"),
+        x_half_width_m=fields.number("x_half_width"),
+        y_half_width_m=fields.number("y_half_width"),
+        z_depth_m=fields.number("z_depth"),
+        wave_grid_check=fields.text("wave_grid_check", _GRID_CHECKS),
+    )
+
+
+def _lines(top: _Fields) -> tuple[LineWaveRecord, ...] | None:
+    raw_lines = top.data.get("lines")
+    if raw_lines is None:
+        return None
+    if not isinstance(raw_lines, list):
+        raise CableSchemaError(
+            f"{top.path.name}: {top.where}.lines must be a list or null"
+        )
+    return tuple(
+        _line_record(_Fields(item, f"{top.where}.lines[{i}]", top.path))
+        for i, item in enumerate(raw_lines)
     )
 
 
@@ -768,11 +916,19 @@ _COVERAGE = re.compile(
     r"nodes in the water lie outside the SeaState wave-kinematics grid at "
     rf"t = (?P<t>{_NUM}) s(?P<rest>.*?)(?=CableDyn mooring module:|$)"
 )
+# The resolution message: since CableDyn c09e755 it names every node of the
+# lines in the water ("for the hull members and for the lines, which sample the
+# grid in the water at N CableDyn nodes"); 35b0c8f named only the nodes between
+# grid points. The sea is "long-crested waves at ...", "a short-crested sea
+# (...)", "wave components in directions ..." or "externally supplied wave
+# kinematics (WaveMod 6) that differ between the grid points across it".
 _RESOLUTION = re.compile(
     r"CableDyn mooring module: the SeaState wave-kinematics grid has "
     r"(?P<grid>.+?) under (?P<sea>.+?), which vary along that axis: .*? "
-    r"(?P<n>\d+) of the (?P<nwet>\d+) CableDyn sampling nodes in the water lie "
-    r"between grid points there\.(?P<rest>.*?)(?=CableDyn mooring module:|$)"
+    r"(?:for the hull members and for the lines, which sample the grid in the "
+    r"water at (?P<nwet>\d+) CableDyn nodes|(?P<n>\d+) of the (?P<nwet_old>\d+) "
+    r"CableDyn sampling nodes in the water lie between grid points there)\."
+    r"(?P<rest>.*?)(?=CableDyn mooring module:|$)"
 )
 _BY_LINE_COVERAGE = re.compile(r" By line: (.*?)\.(?= Farthest:| In the SeaState)")
 _BY_LINE_RESOLUTION = re.compile(r" By line: (.*?)\.(?= A grid with)")
@@ -858,12 +1014,16 @@ def read_cabledyn_log(path: str | Path) -> GlobalProvenance:
     FAST.Farm run (its screen output) holds CableDyn's wave-grid messages: the
     nodes outside the SeaState grid, with the time and, line by line, their
     number and the deepest and shallowest of them; and the grid's resolution
-    across the waves, with the lines whose nodes lie between grid points.
-    Lines wrapped by the host are joined before the messages are read. The
-    record lists the lines the messages name; a message that names no lines,
-    or cuts its list short (``and N more``), leaves the others unknown
-    (``lines_complete`` ``False``). The log gives no spectrally weighted
-    velocity ratio, so every node outside counts for the policy.
+    across the waves, with the lines that sample the grid in the water. Lines
+    wrapped by the host are joined before the messages are read. The record
+    lists the lines the messages name. The others stay unknown
+    (``lines_complete`` ``False``) when a message names no lines or cuts its
+    list short (``and N more``), and when the run was under ``waveGridCheck
+    warn``: CableDyn then warns once, so a line not named in the warning may
+    have left the grid later. A resolution finding is kept for the run
+    (``resolution_findings``): a grid too coarse across the sea concerns every
+    line in the water. The log gives no spectrally weighted velocity ratio, so
+    every node outside counts for the policy.
 
     A log without wave-grid messages gives no grid findings: it may come from
     a run that passed the checks or from a CableDyn without them, so the wave
@@ -880,12 +1040,17 @@ def read_cabledyn_log(path: str | Path) -> GlobalProvenance:
     lines: dict[str, _LogLine] = {}
     complete = True
     modes: set[str] = set()
+    findings: list[str] = []
     found = False
     stopped = False
     for match in _COVERAGE.finditer(text):
         found = True
         rest = match["rest"]
-        modes.add("warn" if _WARN_MODE in rest or "(warned once)" in rest else "error")
+        warn = _WARN_MODE in rest or "(warned once)" in rest
+        modes.add("warn" if warn else "error")
+        # Under warn CableDyn gives this warning once: lines that leave the
+        # grid after it are not named anywhere.
+        complete &= not warn
         stopped |= "set waveGridCheck warn in the OPTIONS" in rest
         by_line = _BY_LINE_COVERAGE.search(rest)
         if by_line is None:
@@ -900,6 +1065,8 @@ def read_cabledyn_log(path: str | Path) -> GlobalProvenance:
         modes.add("warn" if _WARN_MODE in rest else "error")
         stopped |= "set waveGridCheck warn in the OPTIONS" in rest
         flag = f"{match['grid']} under {match['sea']}"
+        if flag not in findings:
+            findings.append(flag)
         by_line = _BY_LINE_RESOLUTION.search(rest)
         if by_line is None:
             complete = False
@@ -929,8 +1096,14 @@ def read_cabledyn_log(path: str | Path) -> GlobalProvenance:
         )
     elif not complete:
         notes.append(
-            "a wave-grid message names only some lines (or none): the other "
-            "lines are not known"
+            "the wave-grid messages do not name every affected line (a list "
+            "cut short, a message without one, or the single warning of "
+            "waveGridCheck warn): the other lines are not known"
+        )
+    if findings:
+        notes.append(
+            "a grid resolution finding concerns every line in the water and "
+            "the hull members"
         )
     if stopped:
         notes.append("CableDyn stopped the run at its wave-grid check")
@@ -964,6 +1137,7 @@ def read_cabledyn_log(path: str | Path) -> GlobalProvenance:
         else None,
         lines=records if found else None,
         lines_complete=complete,
+        resolution_findings=tuple(findings),
         origin_file=str(p.resolve()),
         origin_sha256=hashlib.sha256(raw).hexdigest(),
         notes=tuple(notes),
@@ -974,20 +1148,23 @@ def read_cabledyn_log(path: str | Path) -> GlobalProvenance:
 # Discovery and declared records                                              #
 # --------------------------------------------------------------------------- #
 def cabledyn_provenance(
-    out_root: str | Path,
+    result_file: str | Path,
     *,
     log: str | Path | None = None,
-    host: str | None = None,
 ) -> GlobalProvenance:
-    """The provenance of a CableDyn run: its file, else its log, else unknown.
+    """The provenance of a CableDyn run: its record, else its log, else unknown.
 
-    ``<out_root>.CD.provenance.json`` is read when it exists, and the log is
-    then not needed (a note records that it was not read). Without it the
-    log, when given, is read with :func:`read_cabledyn_log`. Without either
-    the record holds only what the output shows: the solver (CableDyn) and,
-    with ``host``, the program it ran in; every other field is unknown.
+    ``result_file`` is CableDyn's result file (``x.CD.out``, ``x.FarmCD.out``
+    or the standalone driver's ``x.out``); its record
+    (:func:`provenance_sidecar`) is read when it exists, and the log is then
+    not needed (a note records that it was not read). Without it the log,
+    when given, is read with :func:`read_cabledyn_log`. Without either the
+    record holds only what the result file's name shows: CableDyn and the
+    program it ran in; every other field is unknown.
     """
-    sidecar = provenance_sidecar(out_root)
+    result = Path(result_file)
+    sidecar = provenance_sidecar(result)
+    host = _host_of(result)
     if sidecar.is_file():
         record = read_cabledyn_provenance(sidecar)
         if log is not None:
@@ -1002,7 +1179,7 @@ def cabledyn_provenance(
         return record
     if log is not None:
         record = read_cabledyn_log(log)
-        if record.host is None and host is not None:
+        if record.host is None:
             record = replace(record, host=host)
         if record.solver is None:
             record = replace(record, solver="cabledyn")
@@ -1011,7 +1188,7 @@ def cabledyn_provenance(
         origin="output",
         solver="cabledyn",
         host=host,
-        notes=(f"no {sidecar.name} next to the output and no run log given",),
+        notes=(f"no {sidecar.name} beside {result.name} and no run log given",),
     )
 
 
@@ -1034,13 +1211,19 @@ def solver_from_text(text: str) -> tuple[str, str | None] | None:
 
     ``"OrcaFlex 11.6e"`` gives ``("orcaflex", "11.6e")``, ``"CableDyn
     v0.4.3"`` gives ``("cabledyn", "0.4.3")``; a name without a version gives
-    ``None`` for it; text naming neither gives ``None``.
+    ``None`` for it; text naming neither gives ``None``. When the text names
+    both, the one named first is taken (``"CableDyn 0.4.3, compared with
+    OrcaFlex 11.6e"`` is CableDyn).
     """
+    hits = []
     for name, pattern in _SOLVER_PATTERNS:
         match = pattern.search(text)
         if match is not None:
-            return name, match[1]
-    return None
+            hits.append((match.start(), name, match[1]))
+    if not hits:
+        return None
+    _, name, version = min(hits)
+    return name, version
 
 
 def declared_provenance(
@@ -1130,41 +1313,47 @@ def assess_wave_kinematics(
     if others:
         notes.append(
             "other lines with nodes outside the wave grid or resolution flags "
-            f"(recorded, not acted on): {', '.join(others)}"
+            f"(recorded, not acted on for their nodes outside): {', '.join(others)}"
         )
-    if record is None:
-        known = provenance.lines is not None and provenance.lines_complete
-        if known:
-            return WaveKinematicsAssessment(status="pass", notes=tuple(notes), **base)
-        if provenance.waves.route in ("none", "deck", "seastate_spectral"):
-            # No grid kinematics on the line: nothing for the grid policy.
-            return WaveKinematicsAssessment(status="pass", notes=tuple(notes), **base)
-        notes.insert(
-            0,
-            f"the record does not say whether line {line_id} had nodes outside "
-            "the wave grid or resolution flags",
-        )
-        return WaveKinematicsAssessment(status="unknown", notes=tuple(notes), **base)
     reasons = []
-    out = record.out_of_grid
-    if out is not None and (out.n_nodes_max is None or out.n_nodes_max > 0):
+    if record is not None and record.outside:
+        out = record.out_of_grid
+        assert out is not None
         ratio = out.weighted_velocity_ratio_max
+        text = _line_text(replace(record, resolution_flags=()))
         if ratio is None or ratio > wave_grid_tolerance:
-            reasons.append(_line_text(replace(record, resolution_flags=())))
+            reasons.append(text)
         else:
             notes.insert(
                 0,
-                f"line {line_id}: {_line_text(replace(record, resolution_flags=()))}"
-                f", within the tolerance {wave_grid_tolerance:g}",
+                f"line {line_id}: {text}, within the tolerance {wave_grid_tolerance:g}",
             )
-    if record.resolution_flags:
-        reasons.append("resolution flags: " + "; ".join(record.resolution_flags))
-    return WaveKinematicsAssessment(
-        status="affected" if reasons else "pass",
-        reasons=tuple(reasons),
-        notes=tuple(notes),
-        **base,
+    findings = provenance.all_resolution_findings
+    if findings:
+        # A grid too coarse across the sea interpolates the kinematics wherever
+        # the lines sample it in the water, whether or not a list names them.
+        reasons.append(
+            "resolution flags: "
+            + "; ".join(findings)
+            + " (a grid resolution finding concerns every line in the water)"
+        )
+    if reasons:
+        return WaveKinematicsAssessment(
+            status="affected", reasons=tuple(reasons), notes=tuple(notes), **base
+        )
+    if record is not None:
+        return WaveKinematicsAssessment(status="pass", notes=tuple(notes), **base)
+    if provenance.lines is not None and provenance.lines_complete:
+        return WaveKinematicsAssessment(status="pass", notes=tuple(notes), **base)
+    if provenance.waves.route in ("none", "deck", "seastate_spectral"):
+        # No grid kinematics on the line: nothing for the grid policy.
+        return WaveKinematicsAssessment(status="pass", notes=tuple(notes), **base)
+    notes.insert(
+        0,
+        f"the record does not say whether line {line_id} had nodes outside "
+        "the wave grid",
     )
+    return WaveKinematicsAssessment(status="unknown", notes=tuple(notes), **base)
 
 
 def check_wave_kinematics(
@@ -1181,12 +1370,14 @@ def check_wave_kinematics(
     The line is affected when the record shows nodes of it outside the wave
     grid whose largest spectrally weighted velocity ratio exceeds
     ``wave_grid_tolerance`` (any node outside when the ratio is not
-    recorded), or a grid resolution flag on it. An affected line raises
-    :class:`~cablexsec.exceptions.WaveKinematicsError` under
+    recorded), or when the record holds a grid resolution finding: a grid
+    too coarse across the sea concerns every line in the water, so a finding
+    on any line, or one a log states for the run, counts. An affected line
+    raises :class:`~cablexsec.exceptions.WaveKinematicsError` under
     ``wave_grid_check="error"`` (the default) and warns
     (:class:`~cablexsec.provenance.WaveKinematicsWarning`) under ``"warn"``.
-    Other lines never act; a record that does not cover the line gives the
-    status ``"unknown"`` and passes.
+    Nodes of other lines outside the grid never act; a record that does not
+    cover the line gives the status ``"unknown"`` and passes.
 
     Parameters
     ----------

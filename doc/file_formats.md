@@ -510,7 +510,11 @@ reads, a fixed layout that keeps every kind:
 
 The first three columns and exactly one tension column are required. Values
 are written with full precision, so a series survives the round trip
-unchanged. The bundled demonstration history
+unchanged. A series that carries a global-analysis provenance record (below)
+writes it first, as one comment line `# global_provenance: {...}` (the JSON
+form of the record), which `read_series_csv` restores; a series without one,
+or with one that records nothing (an export that names no solver), writes the
+table alone. The bundled demonstration history
 `validation/paper_data/global_demo/global_history_si.csv` is in this format.
 
 ### Whitespace-column ASCII time history
@@ -577,8 +581,16 @@ same series from arrays.
 
 Every reader attaches a `GlobalProvenance` record
 (`cablexsec.io.global_provenance`) to what it returns. For a CableDyn run it
-reads, next to the output, the file `<root>.CD.provenance.json` that CableDyn
-writes (for `x3.CD.out`, `x3.CD.provenance.json`). Schema version 1:
+reads the record CableDyn writes beside its result file, named after the
+result file without `.out` (`provenance_sidecar`):
+
+| Result file | Record |
+| --- | --- |
+| `x.CD.out` (OpenFAST) | `x.CD.provenance.json` |
+| `x.FarmCD.out` (FAST.Farm) | `x.FarmCD.provenance.json` |
+| `x.out` (standalone driver) | `x.CD.provenance.json` |
+
+Schema version 1:
 
 ```json
 {
@@ -597,7 +609,8 @@ writes (for `x3.CD.out`, `x3.CD.provenance.json`). Schema version 1:
   "lines": [{"id": 1, "n_nodes": 101, "out_of_grid": null, "resolution_flags": [],
              "dropped_velocity_variance_max": null,
              "dropped_acceleration_variance_max": null}],
-  "status": "complete"
+  "status": "complete",
+  "restarted_from": null
 }
 ```
 
@@ -610,24 +623,33 @@ writes (for `x3.CD.out`, `x3.CD.provenance.json`). Schema version 1:
 | `waves.component_fingerprint` | 16 hexadecimal digits, the 64-bit FNV-1a hash of the wave components: equal fingerprints mean the same sea; `null` for still water and `WaveMod` 6. Where the seed is `null` it is the identity of the sea in reports |
 | `grid` | `null`, or the grid with `wave_grid_check` `error` or `warn` |
 | `lines[].out_of_grid` | `null`, or `n_nodes_max`, `first_time` [s], `deepest_xyz` and `shallowest_xyz` [m], `weighted_velocity_ratio_max` |
+| `lines[].out_of_grid` points | a coordinate may be `null` |
 | `lines[].resolution_flags` | a list of strings |
-| `status` | `complete`, or `init` for a run that did not finish (read with an `UnfinishedRunWarning`) |
+| `status` | `complete`; `init` for a run that did not finish, `stopped` for one that ended on an error (both read with an `UnfinishedRunWarning`; the record is kept) |
+| `restarted_from` | the time [s] of the checkpoint the run restarted from, or `null` |
 
 Any field may be `null`, which records it as unknown. A defined field of
 another type, or an enumerated field with another value, is refused with its
 path named (`record.lines[0].n_nodes`); keys the schema does not define are
-ignored. Without the file, `read_cabledyn_sections(..., log=...)` reads the
+ignored. A record that is not UTF-8 is read as Windows-1252 (else Latin-1),
+with a note. Without the file, `read_cabledyn_sections(..., log=...)` reads the
 wave-grid messages of the run log instead (`read_cabledyn_log`), and without
-either the record holds only that CableDyn wrote the output. An exported
+either the record holds only what the result file's name shows (CableDyn
+and its host). An exported
 history records no wave route: `read_time_history_csv`, `read_ascii_columns`
 and `read_cabledyn_station_table` take `global_provenance="OrcaFlex 11.6e"`
 (or a `GlobalProvenance`) to declare the program, and the last two read a
-comment line that names it.
+comment line that names it (the solver named first, when a line names
+two).
 
-`record.to_record()` gives the JSON form written to the batch manifest, with
-the record's `origin` (`sidecar`, `log`, `declared`, `output` or `none`), the
-file read and its SHA-256, and the list `unknown` of the key fields it does not
-give. The wave-grid policy for the analysed line
+`record.to_record()` gives the JSON form written to the batch manifest and the
+exchange CSV, with the record's `origin` (`sidecar`, `log`, `declared`,
+`output` or `none`), the file read and its SHA-256, the analysed line
+(`analysed_line`), the grid resolution findings a log states
+(`resolution_findings`), and the list `unknown` of the key fields it does not
+give; `GlobalProvenance.from_record` rebuilds the record. Project files save a
+series with its record; a series without one is saved as before, so saved
+analyses keep their fingerprints. The wave-grid policy for the analysed line
 ([global–local guide](global_local_guide.md) Section 3.1) is
 `check_wave_kinematics(record, line_id, wave_grid_check="error",
 wave_grid_tolerance=0.01)`.

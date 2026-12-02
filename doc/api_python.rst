@@ -73,7 +73,8 @@ Global-analysis provenance
    :no-members:
 
 .. autoclass:: cablexsec.GlobalProvenance
-   :members: summary, to_record, line, unknown_fields, known, wave_route
+   :members: summary, to_record, from_record, line, unknown_fields, known, wave_route,
+      all_resolution_findings
 .. autofunction:: cablexsec.read_cabledyn_provenance
 .. autofunction:: cablexsec.read_cabledyn_log
 .. autofunction:: cablexsec.check_wave_kinematics

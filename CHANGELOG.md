@@ -15,18 +15,23 @@ All notable changes to CableXSec are recorded in this file. The format follows
   with its version and host program, or a declared program such as `OrcaFlex 11.6e`), the wave
   route (`seastate_grid`, `seastate_spectral`, `deck` or `none`), the fingerprint of the wave
   components (which identifies the sea where a coupled run records no seed), the seed and input
-  file of a standalone run, and per line the nodes outside the wave-kinematics grid, the grid resolution flags and the
-  spectrally weighted velocity ratio. `read_cabledyn_sections` reads it from CableDyn's
-  `<root>.CD.provenance.json` (schema `cabledyn.provenance/1`, checked field by field; another
-  version is refused by name, and an unfinished run warns with `UnfinishedRunWarning`), or from
-  the wave-grid messages of the run log (`log=`, `read_cabledyn_log`). The record travels with
+  file of a standalone run, and per line the nodes outside the wave-kinematics grid, the grid
+  resolution flags and the spectrally weighted velocity ratio. `read_cabledyn_sections` reads it
+  from CableDyn's provenance file (schema `cabledyn.provenance/1`, checked field by field;
+  another version is refused by name, and an unfinished run warns with `UnfinishedRunWarning`),
+  or from the wave-grid messages of the run log (`log=`, `read_cabledyn_log`). The file is found
+  beside each CableDyn result file (`x.CD.out` -> `x.CD.provenance.json`, `x.FarmCD.out` ->
+  `x.FarmCD.provenance.json`, `x.out` -> `x.CD.provenance.json`); a run with status `init` or
+  `stopped` warns and keeps its record. The record, with the analysed line, travels with
   `CableDynRead.provenance`, every `CableDynSectionHistory`, the `LoadCaseSeries` of every reader
-  (`global_provenance=`) and the provenance of `fatigue_from_series`.
+  (`global_provenance=`), the exchange CSV (a `# global_provenance:` comment line), project files
+  and the provenance of `fatigue_from_series`.
 - Wave-grid policy for the analysed line (`check_wave_kinematics`): a line whose record shows
   nodes outside the wave grid with a spectrally weighted velocity ratio above
-  `wave_grid_tolerance` (default 0.01; any node outside when the ratio is not recorded), or a
-  grid resolution flag, is refused with `WaveKinematicsError` (`wave_grid_check="error"`, the
-  default) or warned about with `WaveKinematicsWarning` (`"warn"`). Nodes of other lines outside
+  `wave_grid_tolerance` (default 0.01; any node outside when the ratio is not recorded), or any
+  grid resolution finding (it concerns every line in the water), is refused with
+  `WaveKinematicsError` (`wave_grid_check="error"`, the default) or warned about with
+  `WaveKinematicsWarning` (`"warn"`). Nodes of other lines outside
   the grid pass without a warning and are recorded. A missing record never fails a read: its
   fields are recorded as unknown.
 - Sea-state batch: `SeaStateBatchOptions.wave_grid_check` and `wave_grid_tolerance`,

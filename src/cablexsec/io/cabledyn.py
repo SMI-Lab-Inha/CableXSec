@@ -193,14 +193,16 @@ law where the twist rate is the global model's own kinematics.
 Wave-kinematics provenance
 --------------------------
 The run's provenance (:mod:`cablexsec.io.global_provenance`) is read before
-the histories: CableDyn's ``<root>.CD.provenance.json`` when it exists, else
-the wave-grid messages of the run log passed as ``log``, else what the output
-shows. It travels with every history (``global_provenance``) and the read
-(:attr:`CableDynRead.provenance`), and ``checks["wave_kinematics"]`` holds the
-policy outcome for the line read: a line with nodes outside the wave grid
-above ``wave_grid_tolerance``, or with a grid resolution flag, is refused
-(``wave_grid_check="error"``) or warned about (``"warn"``); other lines and an
-unknown record pass.
+the histories: the record CableDyn writes beside its result file
+(``<root>.CD.provenance.json`` for ``<root>.out`` and ``<root>.CD.out``) when
+it exists, else the wave-grid messages of the run log passed as ``log``, else
+what the result file shows. It travels, with the line read, with every
+history (``global_provenance``) and the read (:attr:`CableDynRead.provenance`),
+and ``checks["wave_kinematics"]`` holds the policy outcome for the line read:
+a line with nodes outside the wave grid above ``wave_grid_tolerance``, or any
+grid resolution finding (which concerns every line in the water), is refused
+(``wave_grid_check="error"``) or warned about (``"warn"``); nodes of other
+lines outside the grid and an unknown record pass.
 
 Every required file, column and channel is checked by name and unit; a
 missing one raises :class:`~cablexsec.exceptions.CableSchemaError` naming it.
@@ -3218,8 +3220,9 @@ def read_cabledyn_sections(
         What a line read with wave kinematics outside the wave grid, or from
         an under-resolved grid, does: raise
         :class:`~cablexsec.exceptions.WaveKinematicsError` (default) or warn
-        (:class:`~cablexsec.provenance.WaveKinematicsWarning`). Only the line
-        read counts; other lines and an unknown record pass
+        (:class:`~cablexsec.provenance.WaveKinematicsWarning`). The line's own
+        nodes outside the grid and any grid resolution finding count; nodes
+        of other lines outside the grid and an unknown record pass
         (:func:`~cablexsec.io.global_provenance.check_wave_kinematics`).
     wave_grid_tolerance : float
         Largest accepted spectrally weighted velocity ratio (rms wave velocity
@@ -3291,8 +3294,8 @@ def read_cabledyn_sections(
     # host's clock whatever the deck's TMax.
     coupled_run = paths["main"].name.endswith(".CD.out")
     # The wave provenance first: a refused line fails before the output is read.
-    global_record = cabledyn_provenance(
-        root, log=log, host=None if coupled_run else "standalone"
+    global_record = replace(
+        cabledyn_provenance(paths["main"], log=log), line_id=line_id
     )
     checks["wave_kinematics"] = check_wave_kinematics(
         global_record,
