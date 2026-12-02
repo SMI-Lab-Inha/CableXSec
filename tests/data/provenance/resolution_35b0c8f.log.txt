@@ -1,0 +1,28 @@
+ **************************************************************************************************
+ OpenFAST
+
+ Copyright (C) 2025 National Renewable Energy Laboratory
+ **************************************************************************************************
+
+ OpenFAST-v4.1.2
+ Compile Info:
+  - Compiler: Intel(R) Fortran Compiler version 2025.3.2
+
+ Running ElastoDyn.
+ Running SeaState.
+ Running CableDyn (v0.4.4, 2026-12-02).
+ FAST_InitializeAll:CD_Init:check_wavefield_resolution:CableDyn mooring module: the SeaState wave-
+ kinematics grid has NY = 2 (3 points 250 m apart in y) under long-crested waves at 30 deg, which
+ vary along that axis: SeaState interpolates them between the three grid points, over distances
+ that are a large part of a wavelength or more, and 74 of the 201 CableDyn sampling nodes in the
+ water lie between grid points there. By line: line 1, 1 node, at (x, y, z) = (12.5, 31.25, -14) m;
+ line 2, 37 nodes, deepest at (x, y, z) = (-120.4, 15.2, -101.7) m, shallowest at (x, y, z) =
+ (-40.1, 5.07, -20.3) m. A grid with NY = 2 represents only waves along x (0 or 180 deg) and one
+ with NX = 2 only waves along y (90 or 270 deg), within 1e-4 deg; in the SeaState input file raise
+ the count so that the spacing resolves the shortest wavelength that matters at the lines (a tenth
+ of it or finer). To run on with the interpolated kinematics, set waveGridCheck warn in the OPTIONS
+ of the CableDyn deck.
+
+ OpenFAST encountered an error during module initialization.
+ Simulation error level: FATAL ERROR
+ Aborting OpenFAST.

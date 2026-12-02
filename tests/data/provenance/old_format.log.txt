@@ -1,0 +1,21 @@
+ **************************************************************************************************
+ OpenFAST
+
+ Copyright (C) 2025 National Renewable Energy Laboratory
+ **************************************************************************************************
+
+ OpenFAST-v4.1.2
+ Compile Info:
+  - Compiler: Intel(R) Fortran Compiler version 2025.3.2
+
+ Running ElastoDyn.
+ Running SeaState.
+ Running CableDyn (v0.4.3, 2026-11-20).
+ WARNING: CableDyn mooring module: 147 of the 153 CableDyn sampling nodes in the water lie outside
+ the SeaState wave-kinematics grid at t = 0 s (warned once). SeaState clamps them to the grid
+ boundary, so their fluid kinematics and loads are not physical. Farthest: x = -837.6 m (grid |x|
+ <= X_HalfWidth = 100 m); y = 725.38 m (grid |y| <= Y_HalfWidth = 100 m); z = -200.01 m (grid z >=
+ -Z_Depth = -40 m). In the SeaState input file enlarge X_HalfWidth, Y_HalfWidth and Z_Depth
+ (Z_Depth at most WtrDpth + MSL2SWL, its default) to cover the lines with margin for their motion,
+ and raise NX, NY and NZ to keep the grid spacing.
+ OpenFAST terminated normally.

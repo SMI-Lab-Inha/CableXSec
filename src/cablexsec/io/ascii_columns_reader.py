@@ -23,6 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import GlobalProvenance, declared_provenance
 from cablexsec.io.series import LoadCaseSeries
 from cablexsec.mechanics.section_conventions import rotation_to_strain_curvature
 from cablexsec.provenance import Provenance
@@ -45,6 +46,7 @@ def read_ascii_columns(
     tension_scale_to_N: float = 1.0,
     tension_kind: Literal["true", "effective", "unspecified"] = "unspecified",
     curvature_convention: Literal["strain_gradient", "rotation"] = "strain_gradient",
+    global_provenance: GlobalProvenance | str | None = None,
 ) -> LoadCaseSeries:
     r"""Read a whitespace-column ASCII time history into a :class:`LoadCaseSeries`.
 
@@ -69,6 +71,12 @@ def read_ascii_columns(
         ``rotation`` for right-handed rod rotation components (fibre strain
         ``k_x*y - k_y*x``); the reader then maps them to the section strain
         gradient ``(-k_y, k_x)``. Verify the source convention.
+    global_provenance : GlobalProvenance or str, optional
+        The global run's record (:mod:`cablexsec.io.global_provenance`), or a
+        declaration of the solver, such as ``"OrcaFlex 11.6e"``. Without it a
+        comment line naming the solver and its version is taken; failing that
+        every field is unknown, which the record and the fatigue provenance
+        state.
 
     Returns
     -------
@@ -105,9 +113,13 @@ def read_ascii_columns(
             raise CableSchemaError(
                 f"{p.name}: not a text file (neither UTF-8 nor Windows-1252)."
             ) from None
+    comments: list[str] = []
     for ln, line in enumerate(text.splitlines(), start=1):
         s = line.strip()
-        if not s or s.startswith(comment_prefixes):
+        if s.startswith(comment_prefixes):
+            comments.append(s)
+            continue
+        if not s:
             continue
         fields = s.split()
         for key, col in chosen.items():
@@ -140,6 +152,7 @@ def read_ascii_columns(
         temperature_C=arr.get("temp"),
         tension_kind=tension_kind,
         source=p.name,
+        global_provenance=declared_provenance(global_provenance, comments=comments),
         provenance=Provenance(
             method="whitespace-column ASCII time-history reader (positional columns)",
             citations=(),

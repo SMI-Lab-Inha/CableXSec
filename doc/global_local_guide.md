@@ -12,6 +12,7 @@ bend stiffener); the hysteretic two-way element is stage 2 (Section 7).
 |---|---|
 | Reader | `cablexsec.io.cabledyn`: `read_cabledyn_deck`, `read_cabledyn_sections`, `section_channels`, `CableDynSectionHistory`, `read_cabledyn_range_graph`, `read_cabledyn_lift` |
 | Sea-state batch | `cablexsec.analysis.sea_state_batch`: `run_sea_state_batch`, `SeaStateRun`, `SectionRequest`, `SeaStateBatchOptions`, `load_batch_spec` |
+| Run provenance | `cablexsec.io.global_provenance`: `GlobalProvenance`, `read_cabledyn_provenance`, `read_cabledyn_log`, `check_wave_kinematics` (Section 3.1) |
 | Command line | `cablexsec-batch batch.json --output-directory <new folder>` |
 | Tests | `tests/test_cabledyn_reader.py`, `tests/test_cabledyn_outputs.py`, `tests/test_sea_state_batch.py`; genuine CableDyn output in `tests/data/cabledyn/` |
 
@@ -34,6 +35,8 @@ torsion); where a later release changed a channel, the item says so.
   reference arcs, cubic-Hermite route). OpenFAST (`CompMooring = 5`):
   `<root>.CD.out` with a header `Time` and a units row, and
   `<root>.CD.static.out`; there are no per-line position or tension files.
+  FAST.Farm writes the same two files as `<root>.FarmCD.out` and
+  `<root>.FarmCD.static.out`, read the same way.
   Fields are
   TAB-separated; values have 8 significant digits, time 17. The standalone
   output step is `dtM` and a run ends at `TMax` (a deck without `TMax`, or with
@@ -488,9 +491,15 @@ result.sections["sag"].long_term.annual_damage, result.sections["sag"].life_year
   `CABLEXSEC_BATCH_CACHE_DIR` to move it), so later batches start warm; a
   slot is held by one worker at a time, a worker beyond the 16 slots gets a
   temporary cache, and deleting the folder only costs a recompilation.
+- Wave kinematics: each run's provenance is read with its histories and the
+  run's line is checked against the wave grid (Section 3.1);
+  `wave_grid_check` (`"error"`, default, or `"warn"`) and
+  `wave_grid_tolerance` (default 0.01) set the policy, and a run's `log`
+  (key `log` in JSON) is read when CableDyn wrote no provenance file.
 - Output folder (must not exist): `manifest.json` (SHA-256 of every CableDyn
   file and deck, the cable definition and YAML file, options, property check,
-  reader checks per run, results, and `inputs_sha256` over all of them);
+  reader checks per run, the provenance of every run, results, and
+  `inputs_sha256` over the inputs of the results);
   `<section>_annual_damage.npz` (per layer, wire and fibre);
   `<section>_<run>_history.npz` (columns as the `local_response`
   histories of local recovery: `time_s`, `effective_tension_N`, `true_tension_N`,
@@ -518,6 +527,89 @@ The command line takes the same inputs as JSON:
 ```
 
 Paths are relative to the JSON file; unknown keys are rejected.
+
+### 3.1 Global-analysis provenance and the wave grid
+
+The histories of a global run do not show how the line's wave kinematics were
+formed. In a coupled OpenFAST or FAST.Farm run CableDyn can take them from the
+SeaState grid: a node outside the grid then gets the kinematics of the grid
+boundary, and a grid with only three points across the wave direction
+interpolates over a large part of a wavelength. CableDyn stops such runs by
+default, but `waveGridCheck warn` lets them finish, and runs made before the
+check never had it. CableXSec therefore reads, with every set of histories, a
+record of how the run was made (`GlobalProvenance`):
+
+| Field | Content |
+|---|---|
+| solver | `cabledyn` with its version and host (`openfast`, `fast.farm`, `standalone`, `capi`) and the host version; `orcaflex` or another declared program for an export |
+| wave route | `seastate_grid`, `seastate_spectral`, `deck` or `none` |
+| waves | the fingerprint of the wave components (16 hexadecimal digits: equal fingerprints, same sea), direction, component count, wave time step and duration, effective water depth, the truncation tolerance of the spectral route; for a standalone run also the seed (integers or names such as `RANLUX`), `Hs`, `Tp` and input file, which a coupled run does not record (SeaState does not pass them on) |
+| grid | `NX`, `NY`, `NZ`, half-widths, `Z_Depth` and CableDyn's `waveGridCheck` mode |
+| per line | nodes outside the grid (largest count, first time, deepest and shallowest node, largest spectrally weighted velocity ratio), grid resolution flags, and on the spectral route the largest dropped velocity and acceleration variance |
+
+The record comes from, in order: the file CableDyn writes beside its result
+file, named after it without `.out` (`x.CD.out` gives `x.CD.provenance.json`,
+`x.FarmCD.out` `x.FarmCD.provenance.json`, the standalone driver's `x.out`
+`x.CD.provenance.json`; schema `cabledyn.provenance/1`); the wave-grid
+messages of the run log, when the log is passed (`log=` of
+`read_cabledyn_sections`, `SeaStateRun.log`, the run key `log` in JSON); or the
+result file alone, which shows only that CableDyn wrote it and in which
+host. The log names the lines with nodes outside the grid and the lines that
+sample a coarse grid in the water, but not their weighted velocity ratio. A
+log message that names no lines or cuts its list short leaves the other lines
+unknown, and so does a run under `waveGridCheck warn`: CableDyn then warns
+once, so a line not named in that warning may have left the grid later.
+A record of another schema version, or with a field of the wrong type or an
+unknown value of an enumerated field, is refused with the field named; keys the
+schema does not define are ignored. A record of a run that did not finish
+(`status` `init`) or ended on an error (`stopped`) warns
+(`UnfinishedRunWarning`) and is kept; `restarted_from` records the checkpoint
+a restarted run began from.
+
+**Policy.** Only the analysed line counts. The read is refused
+(`WaveKinematicsError`; `wave_grid_check="error"`, the default) or warned about
+(`WaveKinematicsWarning`; `"warn"`) when the record shows that line with
+
+- nodes outside the grid whose largest spectrally weighted velocity ratio (the
+  rms wave velocity at the node over that at the surface, integrated over the
+  sea's spectrum) exceeds `wave_grid_tolerance` (default 0.01; a record without
+  the ratio, such as a log, counts any node outside), or
+- a grid resolution finding, on any line or stated for the run by a log: a
+  grid with three points across a sea that varies along that axis
+  interpolates the kinematics wherever the lines (and the hull members)
+  sample it in the water, so the finding concerns every line in the water,
+  named or not. The record gives no measure for it, so any finding counts.
+
+At a ratio of 0.01 the wave velocity at the node is a hundredth of that at the
+surface, and the wave drag, quadratic in it, about a ten-thousandth. Nodes of
+other lines outside the grid, such as the deep spans of mooring lines, pass
+without a warning and are recorded (`other_lines_affected`). A record that does
+not cover the line (no provenance, or a log that does not name every line)
+passes with the status `unknown`.
+
+**Where it appears.** `CableDynRead.provenance` and every
+`CableDynSectionHistory.global_provenance` hold the record, and the series of
+`to_load_case_series` carry it on. `checks["wave_kinematics"]` holds the policy
+outcome (`status` `pass`, `affected` or `unknown`, the reasons, notes and other
+lines). The record also holds the analysed line, so the history's
+provenance limitations and the provenance of `fatigue_from_series` give a
+one-line summary of it, for example
+`global analysis: CableDyn 0.4.4 (OpenFAST 4.1.2); waves seastate_grid,
+components 9f3c2a71b4e05d18; line 1: inside the wave grid, no resolution
+flags`, where the fingerprint stands for the seed a coupled run does not
+record (a standalone run gives `seed 123456789, RANLUX`). The batch manifest writes the record of every run under
+`runs[i].global_provenance` and the outcome under
+`runs[i].checks.wave_kinematics`; runs without a record are named once in the
+manifest's `notes`, which the command line prints. The record checks the read
+and does not enter `inputs_sha256` or the assessment digests. The exchange CSV
+(`write_series_csv`) and project files keep it with the series.
+
+Exported histories (`read_time_history_csv`, `read_ascii_columns`,
+`read_cabledyn_station_table`) carry a record too. An export does not record
+its wave route, so those fields stay unknown: `global_provenance="OrcaFlex
+11.6e"` declares the program and its version, and a comment line of an ASCII
+export or a station table that names them (`# OrcaFlex 11.6e`, `# CableDyn
+0.4.3`) is read.
 
 ## 4. Verification
 

@@ -4,8 +4,9 @@ r"""CableDyn output reader: section histories for local fatigue.
 
 Reads the standalone CableDyn driver files (``<root>.out``,
 ``<root>.Line<L>.p.out``, ``<root>.Line<L>.t.out``, ``<root>.static.out``,
-``<root>.elements.out``) or the OpenFAST module file ``<root>.CD.out`` together
-with the deck, and returns the history of selected material sections in the
+``<root>.elements.out``) or the OpenFAST module file ``<root>.CD.out``
+(FAST.Farm ``<root>.FarmCD.out``, the same layout) together with the deck,
+and returns the history of selected material sections in the
 form the time-history CSV path of CableXSec produces: time, effective tension, two
 signed bending-curvature components in a local section frame, and, where the
 global model provides them, torsion and external pressure. The range graph
@@ -190,6 +191,20 @@ add. Torque is not converted: it contains the torsional damping and, under a
 bend stiffener, the sleeve's share, and its conversion would need a torsional
 law where the twist rate is the global model's own kinematics.
 
+Wave-kinematics provenance
+--------------------------
+The run's provenance (:mod:`cablexsec.io.global_provenance`) is read before
+the histories: the record CableDyn writes beside its result file
+(``<root>.CD.provenance.json`` for ``<root>.out`` and ``<root>.CD.out``) when
+it exists, else the wave-grid messages of the run log passed as ``log``, else
+what the result file shows. It travels, with the line read, with every
+history (``global_provenance``) and the read (:attr:`CableDynRead.provenance`),
+and ``checks["wave_kinematics"]`` holds the policy outcome for the line read:
+a line with nodes outside the wave grid above ``wave_grid_tolerance``, or any
+grid resolution finding (which concerns every line in the water), is refused
+(``wave_grid_check="error"``) or warned about (``"warn"``); nodes of other
+lines outside the grid and an unknown record pass.
+
 Every required file, column and channel is checked by name and unit; a
 missing one raises :class:`~cablexsec.exceptions.CableSchemaError` naming it.
 """
@@ -212,6 +227,13 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from cablexsec.exceptions import CableSchemaError
+from cablexsec.io.global_provenance import (
+    DEFAULT_WAVE_GRID_TOLERANCE,
+    GlobalProvenance,
+    WaveGridCheck,
+    cabledyn_provenance,
+    check_wave_kinematics,
+)
 from cablexsec.io.series import LoadCaseSeries
 from cablexsec.mechanics.section_conventions import (
     rotation_to_strain_curvature,
@@ -2280,6 +2302,9 @@ class CableDynSectionHistory:
         :func:`cablexsec.compute_fatigue` and
         :func:`cablexsec.compute_conductor_fatigue`. ``None`` when the
         channels are not written.
+    global_provenance : GlobalProvenance or None
+        How the run was made: solver, wave route and seed, and the line's
+        wave-grid findings (:mod:`cablexsec.io.global_provenance`).
     """
 
     name: str
@@ -2301,6 +2326,7 @@ class CableDynSectionHistory:
     source: str
     provenance: Provenance
     twist_rate_per_m: FloatArray | None = None
+    global_provenance: GlobalProvenance | None = None
 
     def __post_init__(self) -> None:
         n = np.asarray(self.time_s).size
@@ -2391,6 +2417,7 @@ class CableDynSectionHistory:
             source=self.source,
             provenance=self.provenance,
             tension_kind="true",
+            global_provenance=self.global_provenance,
         )
 
     def to_columns(self, external_area_m2: float) -> dict[str, FloatArray]:
@@ -2417,13 +2444,19 @@ class CableDynSectionHistory:
 
 @dataclass(frozen=True)
 class CableDynRead:
-    """Section histories of one run, the files read and the consistency checks."""
+    """Section histories of one run, the files read and the consistency checks.
+
+    ``provenance`` is the run's global-analysis record
+    (:mod:`cablexsec.io.global_provenance`); ``checks["wave_kinematics"]``
+    holds the wave-grid policy outcome for the line read.
+    """
 
     histories: Mapping[str, CableDynSectionHistory]
     files: tuple[CableDynFile, ...]
     deck: CableDynDeck
     line_id: int
     checks: Mapping[str, Any] = field(default_factory=dict)
+    provenance: GlobalProvenance | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -2517,11 +2550,20 @@ def _is_cabledyn_main_table(path: Path) -> bool:
 
 def _discover(out_root: Path, line_id: int) -> dict[str, Path]:
     standalone = Path(f"{out_root}.out")
-    coupled = Path(f"{out_root}.CD.out")
+    turbine = Path(f"{out_root}.CD.out")
+    farm = Path(f"{out_root}.FarmCD.out")
+    if turbine.is_file() and farm.is_file():
+        raise CableSchemaError(
+            f"both {turbine.name} (OpenFAST) and {farm.name} (FAST.Farm) exist; "
+            "name one output root"
+        )
+    # OpenFAST's <root>.CD.out or FAST.Farm's <root>.FarmCD.out: the same layout
+    # (CableDyn doc/outputs.rst), the host's clock.
+    coupled, prefix = (farm, ".FarmCD") if farm.is_file() else (turbine, ".CD")
     driver_run = standalone.is_file()
     if driver_run and coupled.is_file():
-        # OpenFAST always writes its glue-code table <root>.out next to
-        # CableDyn's <root>.CD.out: only a CableDyn driver table there is a
+        # OpenFAST and FAST.Farm always write their glue-code table <root>.out
+        # next to CableDyn's file: only a CableDyn driver table there is a
         # second CableDyn run under the same root.
         if _is_cabledyn_main_table(standalone):
             raise CableSchemaError(
@@ -2546,15 +2588,16 @@ def _discover(out_root: Path, line_id: int) -> dict[str, Path]:
     elif coupled.is_file():
         files["main"] = coupled
         for role, suffix in (
-            ("static", ".CD.static.out"),
-            ("range", f".CD.Line{line_id}.range.out"),
+            ("static", f"{prefix}.static.out"),
+            ("range", f"{prefix}.Line{line_id}.range.out"),
         ):
             candidate = Path(f"{out_root}{suffix}")
             if candidate.is_file():
                 files[role] = candidate
     else:
         raise FileNotFoundError(
-            f"no CableDyn output {standalone.name} or {coupled.name} next to {out_root}"
+            f"no CableDyn output {standalone.name}, {turbine.name} or {farm.name} "
+            f"next to {out_root}"
         )
     return files
 
@@ -3120,14 +3163,18 @@ def read_cabledyn_sections(
     curvature_check_atol_1_m: float | None = None,
     chunk_rows: int = 4096,
     hang_off_rotation: ArrayLike | Literal["none"] | None = None,
+    log: str | Path | None = None,
+    wave_grid_check: WaveGridCheck = "error",
+    wave_grid_tolerance: float = DEFAULT_WAVE_GRID_TOLERANCE,
 ) -> CableDynRead:
     """Read the histories of named material sections from one CableDyn run.
 
     Parameters
     ----------
     out_root : str or pathlib.Path
-        Output root given to the driver (``<root>.out`` and its line files) or
-        the OpenFAST root (``<root>.CD.out``).
+        Output root given to the driver (``<root>.out`` and its line files),
+        the OpenFAST root (``<root>.CD.out``) or the FAST.Farm root
+        (``<root>.FarmCD.out``).
     deck : str, pathlib.Path or CableDynDeck
         The deck that produced the run.
     sections : mapping of str to float
@@ -3177,6 +3224,22 @@ def read_cabledyn_sections(
         ``Body<N>Rx/Ry/Rz`` channels, and refuses a vessel, platform or
         turbine holder, whose turn the output does not record. Only a line
         CableDyn solves in torsion with End A restrained takes it.
+    log : str or pathlib.Path, optional
+        The run's log (host screen output), read for CableDyn's wave-grid
+        messages when there is no ``<root>.CD.provenance.json``
+        (:func:`~cablexsec.io.global_provenance.read_cabledyn_log`).
+    wave_grid_check : {"error", "warn"}
+        What a line read with wave kinematics outside the wave grid, or from
+        an under-resolved grid, does: raise
+        :class:`~cablexsec.exceptions.WaveKinematicsError` (default) or warn
+        (:class:`~cablexsec.provenance.WaveKinematicsWarning`). The line's own
+        nodes outside the grid and any grid resolution finding count; nodes
+        of other lines outside the grid and an unknown record pass
+        (:func:`~cablexsec.io.global_provenance.check_wave_kinematics`).
+    wave_grid_tolerance : float
+        Largest accepted spectrally weighted velocity ratio (rms wave velocity
+        over that at the surface) of the line's nodes outside the grid;
+        default 0.01. A record without the ratio counts any node outside.
 
     Returns
     -------
@@ -3241,9 +3304,27 @@ def read_cabledyn_sections(
     # The route that wrote the output: the standalone driver runs the deck's
     # own clock (static without TMax or with TMax 0); OpenFAST marches on the
     # host's clock whatever the deck's TMax.
-    coupled_run = paths["main"].name.endswith(".CD.out")
+    main_name = paths["main"].name
+    farm_run = main_name.endswith(".FarmCD.out")
+    coupled_run = farm_run or main_name.endswith(".CD.out")
+    # The wave provenance first: a refused line fails before the output is read.
+    global_record = replace(
+        cabledyn_provenance(paths["main"], log=log), line_id=line_id
+    )
+    checks["wave_kinematics"] = check_wave_kinematics(
+        global_record,
+        line_id,
+        wave_grid_check=wave_grid_check,
+        wave_grid_tolerance=wave_grid_tolerance,
+        where=paths["main"].name,
+        stacklevel=3,
+    ).to_record()
     checks["route"] = (
-        "OpenFAST (.CD.out)" if coupled_run else "standalone driver (.out)"
+        "FAST.Farm (.FarmCD.out)"
+        if farm_run
+        else "OpenFAST (.CD.out)"
+        if coupled_run
+        else "standalone driver (.out)"
     )
     if not coupled_run and not (
         deck_obj.t_max_s is not None and deck_obj.t_max_s > 0.0
@@ -4428,8 +4509,10 @@ def read_cabledyn_sections(
                     else "external pressure declared zero",
                     "histories inherit the global model's discretisation, "
                     "environmental and boundary assumptions",
+                    global_record.summary(line_id),
                 ),
             ),
+            global_provenance=global_record,
         )
     return CableDynRead(
         histories=MappingProxyType(histories),
@@ -4437,6 +4520,7 @@ def read_cabledyn_sections(
         deck=deck_obj,
         line_id=line_id,
         checks=MappingProxyType(checks),
+        provenance=global_record,
     )
 
 

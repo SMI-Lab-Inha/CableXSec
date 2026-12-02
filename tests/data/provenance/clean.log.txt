@@ -1,0 +1,15 @@
+ **************************************************************************************************
+ OpenFAST
+
+ Copyright (C) 2025 National Renewable Energy Laboratory
+ **************************************************************************************************
+
+ OpenFAST-v4.1.2
+ Compile Info:
+  - Compiler: Intel(R) Fortran Compiler version 2025.3.2
+
+ Running ElastoDyn.
+ Running SeaState.
+ Running CableDyn (v0.4.4, 2026-12-02).
+ Timestep: 3600 of 3600 seconds.
+ OpenFAST terminated normally.

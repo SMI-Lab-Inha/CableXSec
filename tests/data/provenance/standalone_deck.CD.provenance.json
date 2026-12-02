@@ -1,0 +1,53 @@
+{
+  "schema": "cabledyn.provenance/1",
+  "cabledyn_version": "0.4.4",
+  "host": "standalone",
+  "host_version": null,
+  "waves": {
+    "route": "deck",
+    "wave_mod": 2,
+    "wave_seed": [
+      123456789,
+      "RANLUX"
+    ],
+    "component_fingerprint": "0A1B2C3D4E5F6071",
+    "wave_hs": 4.0,
+    "wave_tp": 10.0,
+    "wave_dir_deg": 30.0,
+    "wave_dir_mod": 0,
+    "n_components": 2400,
+    "wave_dt": 0.2,
+    "wave_tmax": 3600.0,
+    "effective_water_depth": 200.0,
+    "wave_kin_tol": null,
+    "source_file": "lw24.dat"
+  },
+  "grid": null,
+  "lines": [
+    {
+      "id": 1,
+      "n_nodes": 101,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": null,
+      "dropped_acceleration_variance_max": null
+    },
+    {
+      "id": 2,
+      "n_nodes": 50,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": null,
+      "dropped_acceleration_variance_max": null
+    },
+    {
+      "id": 3,
+      "n_nodes": 50,
+      "out_of_grid": null,
+      "resolution_flags": [],
+      "dropped_velocity_variance_max": null,
+      "dropped_acceleration_variance_max": null
+    }
+  ],
+  "status": "complete"
+}

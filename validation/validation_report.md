@@ -86,9 +86,9 @@ Every row is computed from published data or closed-form references in this repo
 
 ## Test taxonomy (full gate suite)
 
-- analytical_sanity: `1356 passed`
+- analytical_sanity: `1426 passed`
 - independent_method: `105 passed`
-- full_scale: `62 passed`
+- full_scale: `63 passed`
 
 Run `pytest -m <marker>` to reproduce each group.
 
