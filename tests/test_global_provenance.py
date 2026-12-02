@@ -353,7 +353,7 @@ def test_policy_options_are_checked(options, match):
 # Run log                                                                     #
 # --------------------------------------------------------------------------- #
 def test_log_with_mooring_lines_outside_the_grid():
-    record = read_cabledyn_log(DATA / "moorings_warn.log")
+    record = read_cabledyn_log(DATA / "moorings_warn.log.txt")
     assert record.origin == "log"
     assert (record.solver, record.solver_version) == ("cabledyn", "0.4.4")
     assert (record.host, record.host_version) == ("openfast", "4.1.2")
@@ -378,26 +378,26 @@ def test_log_with_mooring_lines_outside_the_grid():
 
 @pytest.mark.parametrize("name", ["cable_resolution_error", "resolution_35b0c8f"])
 def test_log_with_a_resolution_error_on_the_cable(name):
-    record = read_cabledyn_log(DATA / f"{name}.log")
+    record = read_cabledyn_log(DATA / f"{name}.log.txt")
     assert record.grid.wave_grid_check == "error"
     flag = "NY = 2 (3 points 250 m apart in y) under long-crested waves at 30 deg"
     assert record.line(1).resolution_flags == (flag,)
     assert record.resolution_findings == (flag,)
     assert record.line(1).out_of_grid is None
     assert any("stopped the run" in note for note in record.notes)
-    with pytest.raises(WaveKinematicsError, match=f"{name}.log"):
+    with pytest.raises(WaveKinematicsError, match=f"{name}.log.txt"):
         check_wave_kinematics(record, 1)
 
 
 def test_current_resolution_message_lists_every_line_in_the_water():
-    record = read_cabledyn_log(DATA / "cable_resolution_error.log")
+    record = read_cabledyn_log(DATA / "cable_resolution_error.log.txt")
     assert [line.line_id for line in record.lines] == [1, 2, 3]
     assert record.line(1).n_nodes is None
     assert record.lines_complete
 
 
 def test_a_resolution_finding_affects_a_line_the_message_does_not_name():
-    record = read_cabledyn_log(DATA / "wavemod6_resolution_warn.log")
+    record = read_cabledyn_log(DATA / "wavemod6_resolution_warn.log.txt")
     (finding,) = record.resolution_findings
     assert "externally supplied wave kinematics (WaveMod 6)" in finding
     assert record.line(1) is None
@@ -409,7 +409,7 @@ def test_a_resolution_finding_affects_a_line_the_message_does_not_name():
 
 @pytest.mark.parametrize("name", ["old_format", "truncated_warn"])
 def test_log_that_does_not_name_every_line_leaves_the_line_unknown(name):
-    record = read_cabledyn_log(DATA / f"{name}.log")
+    record = read_cabledyn_log(DATA / f"{name}.log.txt")
     assert record.waves.route == "seastate_grid"
     assert not record.lines_complete
     assessment = _quiet_check(record, 1)
@@ -418,7 +418,7 @@ def test_log_that_does_not_name_every_line_leaves_the_line_unknown(name):
 
 
 def test_log_without_grid_messages_gives_no_wave_route():
-    record = read_cabledyn_log(DATA / "clean.log")
+    record = read_cabledyn_log(DATA / "clean.log.txt")
     assert record.waves.route is None
     assert record.lines is None
     assert not record.known
@@ -427,10 +427,10 @@ def test_log_without_grid_messages_gives_no_wave_route():
 
 def test_discovery_prefers_the_provenance_file_to_the_log(tmp_path):
     result = tmp_path / "x3.CD.out"
-    record = cabledyn_provenance(result, log=DATA / "moorings_warn.log")
+    record = cabledyn_provenance(result, log=DATA / "moorings_warn.log.txt")
     assert record.origin == "log"
     shutil.copy(_sidecar("grid_clean"), provenance_sidecar(result))
-    record = cabledyn_provenance(result, log=DATA / "moorings_warn.log")
+    record = cabledyn_provenance(result, log=DATA / "moorings_warn.log.txt")
     assert record.origin == "sidecar"
     assert "not read" in record.notes[-1]
 
@@ -495,12 +495,12 @@ def test_reader_refuses_or_warns_when_the_cable_left_the_grid(tmp_path):
 
 def test_reader_falls_back_to_the_run_log(tmp_path):
     root, deck = _case(tmp_path)
-    with pytest.raises(WaveKinematicsError, match="cable_resolution_error.log"):
+    with pytest.raises(WaveKinematicsError, match="cable_resolution_error.log.txt"):
         read_cabledyn_sections(
-            root, deck, {"s": 4.0}, log=DATA / "cable_resolution_error.log"
+            root, deck, {"s": 4.0}, log=DATA / "cable_resolution_error.log.txt"
         )
     read = read_cabledyn_sections(
-        root, deck, {"s": 4.0}, log=DATA / "moorings_warn.log"
+        root, deck, {"s": 4.0}, log=DATA / "moorings_warn.log.txt"
     )
     assert read.provenance.origin == "log"
     assert read.checks["wave_kinematics"]["status"] == "unknown"
@@ -648,7 +648,7 @@ def test_record_survives_its_json_form():
     for name in ("grid_cable_outside", "standalone_deck", "null_xyz", "spectral"):
         record = replace(read_cabledyn_provenance(_sidecar(name)), line_id=1)
         assert GlobalProvenance.from_record(record.to_record()) == record
-    log = read_cabledyn_log(DATA / "wavemod6_resolution_warn.log")
+    log = read_cabledyn_log(DATA / "wavemod6_resolution_warn.log.txt")
     assert GlobalProvenance.from_record(json.loads(json.dumps(log.to_record()))) == log
 
 
@@ -782,7 +782,7 @@ def test_batch_refuses_or_warns_and_reads_the_log_from_the_spec(
                 "deck": run.deck.name,
                 "probability": 1.0,
                 "start_time_s": 1.0,
-                "log": str(DATA / "cable_resolution_error.log"),
+                "log": str(DATA / "cable_resolution_error.log.txt"),
             }
         ],
         "sections": [{"name": "a", "arc_length_m": 2.0}],
@@ -795,7 +795,7 @@ def test_batch_refuses_or_warns_and_reads_the_log_from_the_spec(
     path = tmp_path / "batch.json"
     path.write_text(json.dumps(spec), encoding="utf-8")
     _, runs, _, options, _ = load_batch_spec(path)
-    assert runs[0].log == DATA / "cable_resolution_error.log"
+    assert runs[0].log == DATA / "cable_resolution_error.log.txt"
     assert options.wave_grid_check == "error"
     with pytest.raises(WaveKinematicsError, match="line 1"):
         batch_main([str(path), "--output-directory", str(tmp_path / "refused")])
