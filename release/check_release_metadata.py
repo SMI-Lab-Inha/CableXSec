@@ -42,9 +42,11 @@ SWEPT_SUFFIXES = {
     ".yaml",
 }
 # Records of a past release keep the version they describe; the hook configuration
-# pins tool versions, not CableXSec versions.
+# pins tool versions, not CableXSec versions; test data under tests/data/ are files
+# other programs wrote (run logs, exports), whose versions are theirs.
 HISTORICAL = re.compile(
-    r"^(CHANGELOG\.md|validation/RELEASE_\d+_\d+_\d+\.md|\.pre-commit-config\.yaml)$"
+    r"^(CHANGELOG\.md|validation/RELEASE_\d+_\d+_\d+\.md|\.pre-commit-config\.yaml"
+    r"|tests/data/.+)$"
 )
 
 
