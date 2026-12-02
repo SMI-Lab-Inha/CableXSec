@@ -8,6 +8,17 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-03
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. The
+mechanical, thermal, fatigue and contact results are unchanged. By default,
+`read_cabledyn_sections` now refuses a run whose provenance record shows the analysed line
+outside the wave grid or a wave-grid resolution finding (`wave_grid_check="warn"` reads it
+with a warning); a run without a record reads as before.
+
 ### Added
 
 - Global-analysis provenance (`cablexsec.io.global_provenance`): every set of global histories
@@ -42,6 +53,20 @@ All notable changes to CableXSec are recorded in this file. The format follows
   (`runs[i].global_provenance`) and policy outcome (`runs[i].checks.wave_kinematics`), and names
   the runs without a record once in `notes`, which `cablexsec-batch` prints. The options and the
   record do not enter `inputs_sha256` or the assessment digests.
+
+### Tests
+
+- The two slowest tests build only the validation rows they check (sigma_B; BM1-loop and
+  BM1-ID) instead of the whole report, and a report computes the SV11 predictions once
+  instead of twice (the caches of `check_saevik2011` are keyed on the value of the friction
+  coefficient). The report and its row order are unchanged.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.2.2 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
 
 ## [0.2.2] - 2026-12-01
 
