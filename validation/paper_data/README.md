@@ -3,7 +3,8 @@
 # Data of the companion article
 
 These files are the numerical data behind the CableXSec calculations of the companion
-journal article (under review in *Ocean Engineering*), restricted to what can be
+journal article (Seo 2026, *Ocean Engineering* 376, 129821,
+<https://doi.org/10.1016/j.oceaneng.2026.129821>), restricted to what can be
 published: digitised data of published experiments, inputs on published cables, and the
 results CableXSec computed from them. File names keep the prefixes of the article's
 figure scripts (`figN_`, `revision_`, `revision2_`, `revision3_`) so that every figure
