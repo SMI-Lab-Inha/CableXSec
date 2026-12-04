@@ -3,24 +3,42 @@
 How to cite
 ===========
 
-If CableXSec contributes to published work, cite the software release with the version you
-used. The entry is kept in the repository's ``CITATION.cff``, which GitHub exposes through its
-**Cite this repository** function. The journal article that describes the method is under
-review; its reference will be added here and to ``CITATION.cff`` when it is published.
+If CableXSec contributes to published work, cite the journal article that describes the method
+and the software release with the version you used. Both entries are kept in the repository's
+``CITATION.cff``, which GitHub exposes through its **Cite this repository** function.
+
+Journal article
+---------------
+
+Seo, J. H. (2026). Global-to-local fatigue and fretting loading analysis of dynamic power cables for floating offshore wind turbines. *Ocean Engineering* 376, 129821.
+https://doi.org/10.1016/j.oceaneng.2026.129821
+
+.. code-block:: bibtex
+
+   @article{Seo2026CableXSec,
+     author  = {Seo, Jae Hoon},
+     title   = {Global-to-local fatigue and fretting loading analysis of dynamic power
+                cables for floating offshore wind turbines},
+     journal = {Ocean Engineering},
+     volume  = {376},
+     pages   = {129821},
+     year    = {2026},
+     doi     = {10.1016/j.oceaneng.2026.129821}
+   }
 
 Software release
 ----------------
 
 Seo, J. H. (2026). *CableXSec: Component-resolved local cross-section mechanics of dynamic
-power cables* (version 0.2.3) [Computer software]. https://github.com/SMI-Lab-Inha/CableXSec
+power cables* (version 0.2.4) [Computer software]. https://github.com/SMI-Lab-Inha/CableXSec
 
 .. code-block:: bibtex
 
-   @software{CableXSec_0_2_3,
+   @software{CableXSec_0_2_4,
      author  = {Seo, Jae Hoon},
      title   = {{CableXSec}: Component-resolved local cross-section mechanics of
                 dynamic power cables},
-     version = {0.2.3},
+     version = {0.2.4},
      year    = {2026},
      url     = {https://github.com/SMI-Lab-Inha/CableXSec},
      license = {Apache-2.0}

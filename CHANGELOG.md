@@ -8,6 +8,37 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-04
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. The
+mechanical, thermal, fatigue and contact results are unchanged. This release cites the
+published companion article and fixes the error raised when a project is saved to or loaded
+from a directory.
+
+### Documentation
+
+- The companion journal article is published: Seo, J. H. (2026), Global-to-local fatigue and
+  fretting loading analysis of dynamic power cables for floating offshore wind turbines,
+  *Ocean Engineering* 376, 129821, https://doi.org/10.1016/j.oceaneng.2026.129821.
+  `CITATION.cff` gives it as the preferred citation; the README, the How to cite page (with
+  BibTeX), the local-analysis guide and the paper-data README cite it.
+
+### Fixed
+
+- `Project.save` and `Project.load` given a directory raise `IsADirectoryError` naming the path
+  on every platform; on Windows `save` raised `PermissionError` (WinError 5) from the final
+  replacement and `load` raised `PermissionError`.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.2.3 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
+
 ## [0.2.3] - 2026-12-03
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for
@@ -1546,6 +1577,9 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.2.4]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4
+[0.2.3]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.3
+[0.2.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.2
 [0.2.1]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.1
 [0.2.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.0
 [0.1.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.1.0

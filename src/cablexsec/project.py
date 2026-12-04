@@ -12,6 +12,7 @@ separate work.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import platform
@@ -257,6 +258,17 @@ def _name(value: str) -> None:
     if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise CableInputError(
             "names must be nonempty and have no surrounding whitespace"
+        )
+
+
+def _not_a_directory(path: Path, action: str) -> None:
+    # a directory gives PermissionError on Windows and IsADirectoryError elsewhere;
+    # name the problem the same way on every platform
+    if path.is_dir():
+        raise IsADirectoryError(
+            errno.EISDIR,
+            f"{action} needs a project file path, not a directory",
+            str(path),
         )
 
 
@@ -716,6 +728,7 @@ class Project:
             }
         )
         target = Path(path)
+        _not_a_directory(target, "Project.save")
         temporary: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -739,6 +752,7 @@ class Project:
     @classmethod
     def load(cls, path: str | Path) -> Project:
         """Load versions 1 and 2; reject unknown versions and inconsistent contents."""
+        _not_a_directory(Path(path), "Project.load")
         try:
             text = Path(path).read_bytes().decode("utf-8")
         except UnicodeDecodeError as error:

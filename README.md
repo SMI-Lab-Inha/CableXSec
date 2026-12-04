@@ -17,7 +17,7 @@ damage of the armour, the conductor and the metallic sheaths.
 It reads the results of global analyses (CableDyn runs and time-history CSV exports such
 as those of OrcaFlex) and turns them into local stresses and damage, and it exports a hysteretic
 bending law for use in global analysis. The
-current release is `v0.2.3`; interfaces are versioned and may change before `1.0.0`.
+current release is `v0.2.4`; interfaces are versioned and may change before `1.0.0`.
 
 ## What CableXSec does
 
@@ -74,7 +74,7 @@ Install the release wheel from the
 3.12), or install straight from the repository:
 
 ```powershell
-python -m pip install "cablexsec[fast] @ git+https://github.com/SMI-Lab-Inha/CableXSec.git@v0.2.3"
+python -m pip install "cablexsec[fast] @ git+https://github.com/SMI-Lab-Inha/CableXSec.git@v0.2.4"
 ```
 
 The `fast` extra adds `numba` for the compiled slip-stress and rainflow kernels; without it the
@@ -154,11 +154,16 @@ in [`validation/`](validation/README.md), including the data of the companion jo
 
 ## Citation
 
-If you use CableXSec in academic work, please cite the software release (CableXSec 0.2.3);
-[CITATION.cff](CITATION.cff) contains the entry (GitHub **Cite this repository**) and the
-manual's [How to cite](https://cablexsec.readthedocs.io/en/latest/citing.html) page gives
-BibTeX. The journal article that describes the method is under review; its reference will be
-added when it is published. Global-to-local studies with CableDyn should also cite CableDyn
+If you use CableXSec in academic work, please cite the journal article that describes the
+method:
+
+> Seo, J. H. (2026). Global-to-local fatigue and fretting loading analysis of dynamic power cables for floating offshore wind turbines. *Ocean Engineering* 376, 129821.
+> <https://doi.org/10.1016/j.oceaneng.2026.129821>
+
+and the software release you used (CableXSec 0.2.4). [CITATION.cff](CITATION.cff) contains both
+entries (GitHub **Cite this repository**), and the manual's
+[How to cite](https://cablexsec.readthedocs.io/en/latest/citing.html) page gives BibTeX.
+Global-to-local studies with CableDyn should also cite CableDyn
 ([Ocean Engineering 368, 128332, 2026](https://doi.org/10.1016/j.oceaneng.2026.128332)).
 
 ## Contributing and support

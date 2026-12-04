@@ -12,8 +12,9 @@ Stress is tensile-positive; pressure is positive in compression. The code
 blocks run as written, except those that read your own files. The blocks of
 one section run in sequence in one Python session; each section starts afresh.
 
-A companion journal article describing the method is under review; its
-reference will be added when it is published.
+The method is described in the companion journal article: Seo, J. H. (2026), Global-to-local
+fatigue and fretting loading analysis of dynamic power cables for floating offshore wind
+turbines, *Ocean Engineering* 376, 129821, <https://doi.org/10.1016/j.oceaneng.2026.129821>.
 
 ## 1. What CableXSec computes
 
