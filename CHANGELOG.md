@@ -8,6 +8,22 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The distributed friction model (`friction_model="distributed"`, and `"auto"` on a non-planar
+  path) no longer runs without end at a contact pressure near zero. It subdivides every sample
+  step in units of the slip-onset curvature, which is proportional to the reference pressure;
+  an unclamped layer at zero tension (the 66 kV template, which has no manufacturing clamping,
+  under the solved contact model) returns a pressure of round-off size (about 5e-10 Pa), and
+  a 50-sample record would have taken some 1e17 substeps. A reference pressure at or below
+  `PRESSURE_ROUNDOFF_FRACTION` (1e-14) of the wire modulus now counts as zero (no friction, as
+  an exact zero and the direction-tied law); a record that would take more substeps than its
+  budget, `MAX_SUBSTEPS_PER_SAMPLE` (10 000) per sample and at least `MIN_SUBSTEP_BUDGET`
+  (1 000 000), is refused with a `CableInputError` that names the slip-onset curvature, and
+  `"auto"` keeps the direction-tied law for such a layer with a `FrictionModelFallbackWarning`.
+  `distributed_substep_count` and `distributed_substep_budget` return the count and the budget.
+  Every record within its budget gives the same result as before, bit for bit.
+
 ## [0.2.4] - 2026-12-04
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for

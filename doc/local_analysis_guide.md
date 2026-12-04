@@ -1808,7 +1808,16 @@ cable, `examples/demo_05_fatigue_damage.py`, the long-term examples and the
 release profile) and 13 to 16 times on the 66 kV template (an hour sampled at
 10 Hz at 0.004 1/m: 43.6 s against 3.2 s; the 2000 s record of
 [template_66kv.md](template_66kv.md): 36 s against 2.2 s). Planar records keep
-the direction-tied cost under `"auto"`.
+the direction-tied cost under `"auto"`. `κ_on` is proportional to the contact
+pressure, so a layer with almost no pressure has almost no slip onset. A
+reference pressure at round-off (at most `1e-14` of the wire modulus, as an
+unclamped layer at zero tension returns) is zero pressure: no friction, as in
+the direction-tied law. A record that would need more substeps than its
+budget, 10 000 per sample (`MAX_SUBSTEPS_PER_SAMPLE`) and at least a million
+(`MIN_SUBSTEP_BUDGET`), is refused (its wires slide in gross slip over the
+record), and `"auto"` keeps the direction-tied law for that layer with a
+`FrictionModelFallbackWarning`; `distributed_substep_count` and
+`distributed_substep_budget` give the count and the budget of a record.
 
 **Rotating curvature.** The direction-tied cap is the friction stress
 accumulated from the current neutral axis, so it turns with the bending
