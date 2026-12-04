@@ -187,10 +187,10 @@ gives `T_e − p_o A_o`, and use `fatigue_from_series`.
 
 <!-- tutorial-output -->
 ```text
-warnings: DirectionTiedFrictionWarning, MissingClampingStateWarning
-inner_armour: 139 wires, damage 7.715e-09 to 1.382e-08, largest on wire 70 at 181.3 deg, fibre 180.00 deg
-outer_armour: 145 wires, damage 7.429e-09 to 8.884e-09, largest on wire 73 at 181.2 deg, fibre 180.00 deg
-governing: inner_armour, wire at 181.3 deg, fibre 180.00 deg (bulk damage)
+warnings: MissingClampingStateWarning
+inner_armour: 139 wires, damage 9.198e-09 to 1.168e-08, largest on wire 55 at 142.4 deg, fibre 225.00 deg
+outer_armour: 145 wires, damage 6.775e-09 to 8.729e-09, largest on wire 46 at 114.2 deg, fibre 247.50 deg
+governing: inner_armour, wire at 142.4 deg, fibre 225.00 deg (bulk damage)
 ```
 
 `compute_fatigue` follows the stick and slip of every wire through the whole
@@ -214,11 +214,11 @@ publishes none, and the run says so with `MissingClampingStateWarning`. The
 armour friction then comes from the tension alone, so the friction stresses
 and damages sit at their low end (Section 4.4 of the local analysis guide).
 
-`DirectionTiedFrictionWarning` announces a change of default: the record
-bends the cable in more than one plane, and a later release will solve such
-records with `friction_model="auto"`, the distributed helix friction model,
-instead of the direction-tied law used here (Section 9 of the local analysis
-guide). Pass `friction_model` explicitly to choose the law and silence it.
+The armour friction law is the default, `friction_model="auto"`: this record
+bends the cable in more than one plane, so the friction stress is solved with
+the distributed helix model; a record in one plane takes the direction-tied
+law (Section 9 of the local analysis guide). Pass `friction_model` explicitly
+to choose the law.
 
 ```{figure} figures/tutorial_03_damage_circumference.png
 :alt: Miner damage of every inner and outer armour wire against its azimuth.
@@ -228,10 +228,9 @@ Damage of every wire over the 600 s record. The dashed line marks the
 governing wire.
 ```
 
-The inner armour damage is largest on the wires in the plane of the sag bend,
-near 0° and 180°, and smallest near the neutral axis, at 90° and 270°. The
-wire on the concave side, at 181°, governs, at its inward fibre. The outer
-armour damage changes little round the section.
+The inner armour damage is smallest near 0° and reaches a broad maximum
+between about 110° and 260°. The wire at 142° governs, at its fibre 225°. The
+outer armour damage changes little round the section (0.68 to 0.87 × 10⁻⁸).
 
 ## 5. The stresses behind the damage can be recovered
 
@@ -249,8 +248,8 @@ wire about its own axes. `at_fibre(angle)` combines them at any fibre.
 
 <!-- tutorial-output -->
 ```text
-inner_armour: same damage as compute_fatigue True, 1 Hz equivalent range 2.18 to 12.39 MPa
-outer_armour: same damage as compute_fatigue True, 1 Hz equivalent range 2.11 to 11.09 MPa
+inner_armour: same damage as compute_fatigue True, 1 Hz equivalent range 2.97 to 11.88 MPa
+outer_armour: same damage as compute_fatigue True, 1 Hz equivalent range 1.98 to 11.05 MPa
 ```
 
 With the contact pressure history of `armour_contact_histories` and the
@@ -271,11 +270,11 @@ local analysis guide, and the `count_from_sample` argument of
 <!-- tutorial-output -->
 ```text
 S-N curve saevik_2011_flat_steel: slope m = 4, [Saevik2011] Eq. (89)
-stress at the governing fibre: 16.1 to 48.8 MPa
-rainflow: 153.0 cycles, largest range 32.73 MPa
-equivalent range over the counted cycles 17.44 MPa
-equivalent range at 1 Hz, 600 cycles 12.39 MPa
-damage from the equivalent range 1.3816e-08, from compute_fatigue 1.3816e-08
+stress at the governing fibre: 16.6 to 50.4 MPa
+rainflow: 229.5 cycles, largest range 33.77 MPa
+equivalent range over the counted cycles 15.11 MPa
+equivalent range at 1 Hz, 600 cycles 11.88 MPa
+damage from the equivalent range 1.1681e-08, from compute_fatigue 1.1681e-08
 ```
 
 For an S–N curve of a single slope `m`, the damage-equivalent stress range

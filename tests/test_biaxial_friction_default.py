@@ -7,12 +7,12 @@ Gates:
 * the out-of-plane ratio of a curvature path: zero for a planar path in any
   plane (and below the tolerance after rounding to six digits), ``b/a`` for
   an ellipse, one for a circle, scale invariant;
-* the default of ``compute_fatigue`` stays the direction-tied model, bit
-  for bit (results and provenance), and warns once per call
-  (``DirectionTiedFrictionWarning``, a ``FutureWarning`` announcing the
-  change of the default to ``"auto"``) only when it is left at the default
-  on a non-planar path;
-* ``friction_model="auto"`` (opt-in) is the direction-tied model on planar
+* the default of ``compute_fatigue`` (both APIs) is ``"auto"`` since 0.3.0,
+  bit for bit (results and provenance), and emits no
+  ``DirectionTiedFrictionWarning`` (kept, a ``FutureWarning``, for filters
+  that name it); on a planar path it is the direction-tied model, bit for
+  bit;
+* ``friction_model="auto"`` is the direction-tied model on planar
   paths, bit for bit, and the distributed helix model on any other path,
   bit for bit;
 * under steadily rotating curvature at twice the slip onset the
@@ -192,7 +192,7 @@ def _calls(record):
     return [w for w in record if issubclass(w.category, DirectionTiedFrictionWarning)]
 
 
-def test_default_stays_direction_tied_and_warns_on_non_planar_paths(inner):
+def test_default_is_auto_without_the_change_notice(inner):
     on = slip_onset_curvature(inner.spec)
     cable = cx.load_cable(cx.iea_task49_66kv_yaml_path(), geometry_override=None)
     for ry in (0.0, 0.5):
@@ -200,28 +200,24 @@ def test_default_stays_direction_tied_and_warns_on_non_planar_paths(inner):
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
             default = compute_fatigue([inner], kx, ky)
-            explicit = compute_fatigue([inner], kx, ky, friction_model="direction_tied")
+            explicit = compute_fatigue([inner], kx, ky, friction_model="auto")
             public = cx.compute_fatigue(cable, kx, ky, contact_tension_N=1e5)
             public_explicit = cx.compute_fatigue(
-                cable, kx, ky, contact_tension_N=1e5, friction_model="direction_tied"
+                cable, kx, ky, contact_tension_N=1e5, friction_model="auto"
             )
         _damage_equal(default, explicit)
         _damage_equal(public, public_explicit)
         assert default.provenance == explicit.provenance
         assert public.provenance == public_explicit.provenance
-        assert "'auto'" not in default.provenance.method
-        calls = _calls(record)
-        assert not any("non-planar" in x for x in default.provenance.limitations)
+        # the notice of the change is no longer emitted (the class stays)
+        assert not _calls(record)
+        assert issubclass(DirectionTiedFrictionWarning, FutureWarning)
         if ry == 0.0:
-            assert not calls
+            # a planar path: the default is the direction-tied law, bit for bit
+            tied = compute_fatigue([inner], kx, ky, friction_model="direction_tied")
+            _damage_equal(default, tied)
         else:
-            # Once per call, at the caller's line, for the two default calls.
-            assert len(calls) == 2
-            assert all(w.filename == __file__ for w in calls)
-            text = str(calls[0].message)
-            assert "will change from 'direction_tied' to 'auto'" in text
-            assert "0.86" in text and "0.94" in text
-            assert issubclass(DirectionTiedFrictionWarning, FutureWarning)
+            assert "inner_armour: distributed" in default.provenance.method
 
 
 def test_auto_is_direction_tied_on_planar_paths(inner):

@@ -40,7 +40,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install the package and development tools
-        run: python -m pip install --upgrade pip ".[dev,fast,contact]"
+        run: python -m pip install --upgrade pip ".[dev,contact]"
       - name: Ruff
         run: |
           python -m ruff check src tests examples validation release doc
@@ -71,7 +71,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install the package and test dependencies
-        run: python -m pip install --upgrade pip ".[dev,fast,contact]"
+        run: python -m pip install --upgrade pip ".[dev,contact]"
       - name: Run the test suite
         run: python -m pytest -q -p no:cacheprovider -n auto --dist worksteal --durations=25
 
@@ -90,10 +90,13 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install the package without numba
+      - name: Install the package and test dependencies
         run: python -m pip install --upgrade pip ".[dev,contact]"
-      - name: Run the test suite on the NumPy reference path
-        run: python -m pytest -q -p no:cacheprovider -n auto --dist worksteal --durations=25
+      - name: Run the kernel and reference-path tests on the NumPy reference path
+        # numba is a core dependency; CABLEXSEC_DISABLE_NUMBA=1 (job env) switches the
+        # kernels off. The distributed model runs some 300 times slower uncompiled, so the
+        # whole suite is not run on this path.
+        run: python release/check_reference_path.py --numprocesses auto
 
   coverage-suite:
     # Not a required check itself: the required check "Coverage and validation report"
@@ -111,7 +114,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install the package and test dependencies
-        run: python -m pip install --upgrade pip ".[dev,fast,contact]"
+        run: python -m pip install --upgrade pip ".[dev,contact]"
       - name: Run the whole suite with line and branch coverage, kernels traced
         # Functions compiled by numba run outside the coverage tracer, so the kernel
         # tests run a second time with NUMBA_DISABLE_JIT=1 and are appended.
@@ -138,7 +141,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install the package and test dependencies
-        run: python -m pip install --upgrade pip ".[dev,fast,contact]"
+        run: python -m pip install --upgrade pip ".[dev,contact]"
       - name: The committed validation report is current
         # The script exits non-zero while registered benchmark rows fail; the step
         # fails only if the committed report differs from the live calculation.

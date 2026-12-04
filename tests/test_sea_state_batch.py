@@ -167,22 +167,22 @@ def test_worker_count_does_not_change_results(tmp_path, cable, stiffness):
 
 
 def test_batch_friction_model_follows_the_library_default(tmp_path, cable, stiffness):
-    # The default is the library's: its notice on a non-planar path reaches
-    # the caller (from the worker processes too), the results are those of
-    # the model it resolves to and the manifest records that model.
+    # The default is the library's ("auto" since 0.3.0): the results are those
+    # of the model it resolves to (from the worker processes too), the
+    # manifest records that model, and the notice of the former default is
+    # no longer emitted.
     assert SeaStateBatchOptions().friction_model is None
     runs = _runs(tmp_path, stiffness)
     sections = [SectionRequest("a", 2.0)]
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", cx.DirectionTiedFrictionWarning)
-        explicit = run_sea_state_batch(
-            cable,
-            runs,
-            sections,
-            options=SeaStateBatchOptions(friction_model="direction_tied"),
-        )
+    explicit = run_sea_state_batch(
+        cable,
+        runs,
+        sections,
+        options=SeaStateBatchOptions(friction_model="auto"),
+    )
     for workers in (1, 2):
-        with pytest.warns(cx.DirectionTiedFrictionWarning, match="'auto'"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", cx.DirectionTiedFrictionWarning)
             default = run_sea_state_batch(
                 cable, runs, sections, options=SeaStateBatchOptions(workers=workers)
             )
@@ -194,7 +194,7 @@ def test_batch_friction_model_follows_the_library_default(tmp_path, cable, stiff
                 rtol=0.0 if workers == 1 else 1e-10,
                 atol=0.0,
             )
-        assert default.manifest["options"]["friction_model"] == "direction_tied"
+        assert default.manifest["options"]["friction_model"] == "auto"
         assert default.manifest["inputs_sha256"] == explicit.manifest["inputs_sha256"]
         assert a.assessment_id == b.assessment_id
 

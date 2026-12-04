@@ -173,9 +173,10 @@ for layer in layers:
     )
     fields[layer.name] = field
     wire, fibre = np.unravel_index(np.argmax(damage), damage.shape)
+    reference = fatigue.D_bulk_per_fibre[layer.name]
+    same = np.allclose(damage, reference, rtol=1e-10, atol=0.0)
     print(
-        f"{layer.name}: same damage as compute_fatigue "
-        f"{np.allclose(damage, fatigue.D_bulk_per_fibre[layer.name], rtol=1e-10)}, "
+        f"{layer.name}: same damage as compute_fatigue {same}, "
         f"1 Hz equivalent range {equivalent_1hz.min():.2f} to "
         f"{equivalent_1hz.max():.2f} MPa"
     )

@@ -233,7 +233,7 @@ def test_single_core_screen_reduces_to_the_helical_layer(tmp_path):
             )
             for w in range(53)
         ]
-        assert np.allclose(result.D_bulk[0], damage, rtol=1e-9)
+        assert np.allclose(result.D_bulk[0], damage, rtol=1e-9, atol=0.0)
 
 
 def test_screen_outer_face_carries_the_declared_pressure(thies):

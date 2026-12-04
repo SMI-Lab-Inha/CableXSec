@@ -75,22 +75,17 @@ class ExtrapolationWarning(UserWarning):
 
 
 class DirectionTiedFrictionWarning(FutureWarning):
-    """The default armour friction law of the fatigue path will change.
+    """No longer emitted: it announced the change of the fatigue path's default.
 
-    Emitted once per call by :func:`cablexsec.api.compute_fatigue` and
-    :func:`cablexsec.analysis.fatigue.compute_fatigue` when ``friction_model``
-    is left at its default and the curvature path is not planar
-    (:func:`cablexsec.analysis.fatigue.curvature_path_out_of_plane_ratio`
-    above :data:`cablexsec.analysis.fatigue.PLANAR_PATH_TOLERANCE`). The
-    default changes from ``"direction_tied"`` to ``"auto"`` in a later
-    release; on a planar path the two are the same, bit for bit, so only
-    non-planar paths warn. The direction-tied cap turns with the bending
-    direction, and under rotating curvature its friction-stress ranges fall
-    below those of the distributed helix model (the message gives the
-    measured bias). The result of this release is the direction-tied one,
-    unchanged. Pass ``friction_model`` explicitly to keep the current
-    behaviour (``"direction_tied"``) or to take the coming one (``"auto"``)
-    without the warning.
+    Since 0.3.0 the default ``friction_model`` of
+    :func:`cablexsec.api.compute_fatigue` and
+    :func:`cablexsec.analysis.fatigue.compute_fatigue` is ``"auto"``: the
+    direction-tied law on a planar curvature path (the same result, bit for
+    bit) and the distributed helix model on any other path where it applies.
+    Up to 0.2.x the default was ``"direction_tied"``, and this warning was
+    emitted once per call when the default ran on a non-planar path. The
+    class is kept so that warning filters and imports that name it keep
+    working.
     """
 
 

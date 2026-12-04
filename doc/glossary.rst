@@ -850,10 +850,10 @@ Terms and abbreviations
       ``ei_max_Nm2`` of :func:`~cablexsec.compute_stiffness`. The loop starts with this slope.
 
    numba kernels
-      Compiled routines for the per-wire friction-stress recursion and the rainflow count,
-      installed with the ``fast`` extra (``pip install "cablexsec[fast]"``). Without numba, or
-      with ``CABLEXSEC_DISABLE_NUMBA=1``, the :term:`reference implementation` runs with
-      identical results, more slowly (:doc:`local_analysis_guide`, Section 9).
+      Compiled routines for the per-wire friction-stress recursion and the rainflow count.
+      numba is a core dependency since 0.3.0 (up to 0.2.x the ``fast`` extra). With
+      ``CABLEXSEC_DISABLE_NUMBA=1`` the :term:`reference implementation` runs with
+      identical results, much more slowly (:doc:`local_analysis_guide`, Section 9).
 
    OD
    outer diameter
@@ -1322,9 +1322,9 @@ Terms and abbreviations
       range: :term:`ExtrapolationWarning`, :term:`MissingClampingStateWarning`,
       ``UnmodelledPolymerSofteningWarning``, ``UnevaluatedFatigueCurveWarning``,
       ``UnvalidatedModelWarning``, ``TransverseMapWarning`` and ``FrictionModelFallbackWarning``
-      (``friction_model="auto"`` kept the direction-tied law on a non-planar path); and the
-      ``FutureWarning``
-      ``DirectionTiedFrictionWarning`` of a default that changes in a later release.
+      (``friction_model="auto"`` kept the direction-tied law on a non-planar path). The
+      ``FutureWarning`` ``DirectionTiedFrictionWarning``, which announced the change of the
+      fatigue default to ``"auto"``, is no longer emitted since 0.3.0.
 
    wear
       Loss of material from a contact by sliding. :func:`~cablexsec.compute_fretting` computes the

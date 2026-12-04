@@ -249,9 +249,8 @@ class SeaStateBatchOptions:
     """Reader and fatigue options shared by every run and section.
 
     ``friction_model`` ``None`` (default) takes the default armour friction
-    model of :func:`cablexsec.compute_fatigue`, with its notice on non-planar
-    paths (:class:`~cablexsec.provenance.DirectionTiedFrictionWarning`); the
-    manifest and the assessment digests record the model it resolves to.
+    model of :func:`cablexsec.compute_fatigue` (``"auto"``); the manifest and
+    the assessment digests record the model it resolves to.
 
     The property check compares the deck's ``EA`` with ``EA_fixed`` and its
     ``EI`` with the full-slip to no-slip range within ``property_rtol``, and,

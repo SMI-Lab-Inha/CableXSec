@@ -498,19 +498,22 @@ def _short(n=400):
     return 0.02 * np.sin(0.7 * t), 0.012 * np.cos(0.4 * t)
 
 
-def test_default_is_direction_tied_bitwise():
+def test_default_is_auto_bitwise():
+    """Since 0.3.0 the default is "auto": on this non-planar path, the distributed model."""
     layer = _layers()[0]
     kx, ky = _short()
     default = wire_stress_field(layer, kx, ky)
-    explicit = wire_stress_field(layer, kx, ky, friction_model="direction_tied")
+    explicit = wire_stress_field(layer, kx, ky, friction_model="auto")
+    tied = wire_stress_field(layer, kx, ky, friction_model="direction_tied")
     for name in ("mean_Pa", "radial_Pa", "tangential_Pa"):
         assert np.array_equal(getattr(default, name), getattr(explicit, name))
+    assert not np.array_equal(default.mean_Pa, tied.mean_Pa)
     r0 = compute_fatigue(_layers(), kx, ky)
-    r1 = compute_fatigue(_layers(), kx, ky, friction_model="direction_tied")
+    r1 = compute_fatigue(_layers(), kx, ky, friction_model="auto")
     for name in r0.D_total_per_wire:
         assert np.array_equal(r0.D_total_per_wire[name], r1.D_total_per_wire[name])
     assert r0.provenance == r1.provenance
-    assert "distributed" not in str(r0.provenance)
+    assert "distributed" in str(r0.provenance)
 
 
 @compiled

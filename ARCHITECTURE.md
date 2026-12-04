@@ -18,9 +18,9 @@ histories arrive through readers or user arrays; the only outbound coupling is
 a cross-section tangent stiffness for a rod solver (`coupling.py`).
 
 Python 3.11/3.12 (`requires-python = ">=3.11,<3.13"`). Runtime dependencies:
-NumPy, SciPy, Matplotlib, pandas, Pydantic 2, PyYAML, `rainflow`.
-Optional: `numba` (extra `fast`, compiled kernels; see the kernel section) and
-`clarabel` (extra `contact`, used only by a validation cross-check script).
+NumPy, SciPy, Matplotlib, pandas, Pydantic 2, PyYAML, `rainflow` and, since 0.3.0,
+`numba` (compiled kernels; see the kernel section). Optional: `clarabel` (extra
+`contact`, used only by a validation cross-check script).
 
 ## Package layout
 
@@ -325,8 +325,8 @@ with `rainflow_cycles` cycle for cycle, including plateaus and short records.
 Both modules take `njit`/`prange` from `src/cablexsec/_numba.py`, a typed wrapper
 that is the identity when `numba` is absent or `CABLEXSEC_DISABLE_NUMBA=1`, so
 the NumPy/Python path remains the reference implementation and the fallback.
-`numba` is the optional extra `fast` (`numba>=0.65`), and project engine
-records store its version.
+`numba>=0.65` is a core dependency since 0.3.0 (the `fast` extra remains for
+older install commands), and project engine records store its version.
 `tests/test_fast_slip.py`, `tests/test_fast_rainflow.py` and
 `tests/test_compiled_counter.py` compare compiled and reference outputs;
 recorded damage is identical. Measured cost for local
