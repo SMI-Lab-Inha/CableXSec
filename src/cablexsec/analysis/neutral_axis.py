@@ -343,6 +343,7 @@ def _layer_models(
     kx: FloatArray,
     ky: FloatArray,
     friction_model: str,
+    pressures: Mapping[str, FloatArray],
 ) -> list[str]:
     """Friction model of every layer; ``"auto"`` resolved as in the fatigue route."""
     if friction_model != "auto":
@@ -352,11 +353,24 @@ def _layer_models(
         _warn_auto_fallback,
         curvature_path_out_of_plane_ratio,
     )
+    from cablexsec.mechanics.distributed_friction import (  # noqa: PLC0415
+        DEFAULT_MAX_INCREMENT,
+    )
 
     ratio = curvature_path_out_of_plane_ratio(kx, ky)
     models = []
     for name, spec in layers:
-        model, reason = _resolve_friction_model("auto", spec, ratio, None, None)
+        model, reason = _resolve_friction_model(
+            "auto",
+            spec,
+            ratio,
+            None,
+            None,
+            kx,
+            ky,
+            pressures.get(name),
+            DEFAULT_MAX_INCREMENT,
+        )
         if reason:
             _warn_auto_fallback(name, reason, 4)
         models.append(model)
@@ -427,7 +441,7 @@ def neutral_axes(
     if strain.shape != kx.shape or not np.isfinite(strain).all():
         raise CableInputError("axial strain must be finite and match the curvature")
     pressures = dict(contact_pressure_Pa or {})
-    models = _layer_models(layers, kx, ky, friction_model)
+    models = _layer_models(layers, kx, ky, friction_model, pressures)
     armour = tuple(
         _layer_axes(name, spec, kx, ky, pressures.get(name), model, share)  # type: ignore[arg-type]
         for (name, spec), model in zip(layers, models, strict=True)

@@ -96,6 +96,8 @@ from cablexsec.mechanics.distributed_friction import (
     DEFAULT_MAX_INCREMENT,
     DEFAULT_NODES_PER_WIRE,
     FRICTION_MODELS,
+    distributed_substep_budget,
+    distributed_substep_count,
     distributed_wire_friction_stress,
 )
 from cablexsec.mechanics.fast_slip import wire_friction_stress
@@ -314,8 +316,21 @@ def _resolve_friction_model(
     out_of_plane: float,
     stick_modulus_Pa: FloatArray | None,
     friction_law: FrictionLaw | None,
+    kappa_x: FloatArray,
+    kappa_y: FloatArray,
+    contact_pressure_Pa: FloatArray | None,
+    max_increment: float,
 ) -> tuple[str, str]:
-    """Friction model of one layer and, for ``"auto"``, why it fell back."""
+    """Friction model of one layer and, for ``"auto"``, why it fell back.
+
+    The distributed model is not taken for a record whose curvature steps
+    are too large against its slip-onset curvature (a contact pressure near
+    zero): it would take more substeps than
+    :func:`~cablexsec.mechanics.distributed_friction.distributed_substep_budget`
+    allows, which
+    :func:`~cablexsec.mechanics.distributed_friction.distributed_friction_history`
+    refuses.
+    """
     _check_friction_model(friction_model)
     if friction_model != "auto":
         return friction_model, ""
@@ -324,6 +339,22 @@ def _resolve_friction_model(
     usable, reason = _distributed_spec(spec, stick_modulus_Pa, friction_law)
     if usable is None:
         return "direction_tied", reason
+    substeps = distributed_substep_count(
+        usable,
+        kappa_x,
+        kappa_y,
+        contact_pressure_Pa=contact_pressure_Pa,
+        max_increment=max_increment,
+        friction_law=friction_law,
+    )
+    samples = max(int(np.asarray(kappa_x).size), 1)
+    budget = distributed_substep_budget(samples)
+    if substeps > budget:
+        return "direction_tied", (
+            "its slip-onset curvature is too small for the curvature steps of the "
+            f"record (a contact pressure near zero): {substeps:.3g} substeps, "
+            f"{substeps / samples:.3g} per sample, above the budget {budget:.3g}"
+        )
     return "distributed", ""
 
 
@@ -981,6 +1012,10 @@ def _wire_stress_parts(
         else 0.0,
         stick_modulus_Pa,
         friction_law,
+        kappa_x,
+        kappa_y,
+        contact_pressure_Pa,
+        distributed_max_increment,
     )
     if progressive is not None and friction_model != "progressive":
         raise CableInputError(
@@ -1324,6 +1359,10 @@ def wire_stress_field(
             curvature_path_out_of_plane_ratio(kx, ky),
             stick_modulus_Pa,
             friction_law,
+            kx,
+            ky,
+            contact_pressure_Pa,
+            distributed_max_increment,
         )
         if reason:
             _warn_auto_fallback(layer.name, reason, stacklevel=2)
@@ -2093,8 +2132,19 @@ def compute_fatigue(
         spec = layer.spec
         name = layer.name
         layer_stick = None if stick_modulus_Pa is None else stick_modulus_Pa[name]
+        layer_pressure = (
+            None if contact_pressure_Pa is None else contact_pressure_Pa.get(name)
+        )
         model, reason = _resolve_friction_model(
-            friction_model, spec, out_of_plane, layer_stick, friction_law
+            friction_model,
+            spec,
+            out_of_plane,
+            layer_stick,
+            friction_law,
+            kx,
+            ky,
+            layer_pressure,
+            distributed_max_increment,
         )
         chosen_model[name] = model
         if reason:
@@ -2112,7 +2162,7 @@ def compute_fatigue(
             tension_N,
             EA_full_N,
             None if thermal_stress_Pa is None else thermal_stress_Pa.get(name),
-            None if contact_pressure_Pa is None else contact_pressure_Pa.get(name),
+            layer_pressure,
             axial_strain=axial_strain,
             normal_stress_Pa=None
             if normal_stress_Pa is None

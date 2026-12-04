@@ -132,8 +132,13 @@ __all__ = [
     "DEFAULT_NODES_PER_WIRE",
     "FRICTION_MODELS",
     "HAVE_NUMBA",
+    "MAX_SUBSTEPS_PER_SAMPLE",
+    "MIN_SUBSTEP_BUDGET",
+    "PRESSURE_ROUNDOFF_FRACTION",
     "DistributedFrictionHistory",
     "distributed_friction_history",
+    "distributed_substep_budget",
+    "distributed_substep_count",
     "distributed_wire_friction_stress",
 ]
 
@@ -150,6 +155,23 @@ BOUND_FORMS = ("signed", "uniform")
 DEFAULT_NODES_PER_WIRE = 4
 #: Default largest curvature increment per substep, in units of ``kappa_on``.
 DEFAULT_MAX_INCREMENT = 0.1
+#: A reference contact pressure at or below this fraction of the wire modulus
+#: (2 mPa for steel) is the round-off of a contact solve, not a clamping: an
+#: unclamped layer at zero tension returns about 1e-9 Pa. The model treats it
+#: as zero pressure (no friction), as it treats an exact zero, instead of
+#: scaling the record by a slip-onset curvature of round-off size.
+PRESSURE_ROUNDOFF_FRACTION = 1e-14
+#: Substep budget of a record: ``MAX_SUBSTEPS_PER_SAMPLE`` per sample (a record
+#: of moderate curvature steps takes about a hundred at the default
+#: ``max_increment``), and never less than ``MIN_SUBSTEP_BUDGET`` in all (a
+#: few coarse samples, such as a rig-test load path, may take more per
+#: sample; a million substeps take about ten seconds per layer). A slip-onset
+#: curvature so small against the record's curvature steps that the
+#: subdivision would exceed the budget (a contact pressure near zero) is
+#: refused: :func:`distributed_friction_history` raises, and
+#: ``friction_model="auto"`` keeps the direction-tied law for the layer.
+MAX_SUBSTEPS_PER_SAMPLE = 10_000
+MIN_SUBSTEP_BUDGET = 1_000_000
 
 _MAX_NEWTON = 60
 _MAX_FIXED_POINT = 100
@@ -2097,6 +2119,118 @@ def _validated_increment(max_increment: float) -> float:
     return value
 
 
+def _reference_pressure(spec: HelicalLayerSpec, pressure: FloatArray) -> float:
+    """Reference clamping ``P_ref`` [Pa]: the layer's, else the largest of the
+    history; zero when both are at round-off (``PRESSURE_ROUNDOFF_FRACTION``
+    of the wire modulus)."""
+    floor = PRESSURE_ROUNDOFF_FRACTION * float(spec.E_wire_Pa)
+    p_ref = float(spec.contact_pressure_Pa)
+    if p_ref <= floor:
+        p_ref = float(pressure.max()) if pressure.size else 0.0
+    return p_ref if p_ref > floor else 0.0
+
+
+def _onset_scales(spec: HelicalLayerSpec, p_ref: float) -> tuple[float, float]:
+    """Stress unit ``sigma_0 lam`` [Pa] and slip-onset curvature ``kappa_on``
+    [1/m]; ``(0, inf)`` where the bound is zero (no interface stiffness, no
+    friction coefficient, a lay angle of zero or no reference pressure)."""
+    xi = float(spec.xi)
+    alpha = float(spec.lay_angle_rad)
+    sin_a = abs(math.sin(alpha))
+    mu = float(spec.mu)
+    if xi == 0.0 or mu == 0.0 or sin_a < 1.0e-12 or p_ref <= 0.0:
+        return 0.0, math.inf
+    width = 2.0 * math.pi * spec.r_helix_m / int(spec.n_wires)
+    sigma0 = (
+        spec.r_helix_m * p_ref * width * math.cos(alpha) / (spec.A_wire_m2 * sin_a**2)
+    )
+    stress_unit = sigma0 * (mu * sin_a)
+    if stress_unit == 0.0:
+        return 0.0, math.inf
+    return stress_unit, stress_unit / (float(spec.k_f) * spec.r_helix_m)
+
+
+def _substep_count(
+    kx: FloatArray,
+    ky: FloatArray,
+    rho: FloatArray,
+    kappa_on: float,
+    xi: float,
+    increment: float,
+    solve_repeats: bool,
+) -> int:
+    """Substeps of the kernels' rule: each sample step (the first from zero),
+    in units of ``kappa_on``, split into ``ceil(step / increment)`` when it
+    exceeds ``increment``; a sample that repeats the last one (curvature and
+    pressure ratio ``rho``) takes none unless a friction law is active
+    (``solve_repeats``). The step is formed as the kernels form it, so the
+    count is theirs (a lower bound only where an increment fails to converge
+    and is halved)."""
+    if not math.isfinite(kappa_on) or xi <= 0.0:
+        return 0
+    kappa_c = xi * kappa_on
+    with np.errstate(over="ignore", invalid="ignore"):
+        ax = kx / kappa_c
+        ay = ky / kappa_c
+        dx = np.diff(ax, prepend=0.0)
+        dy = np.diff(ay, prepend=0.0)
+        step = np.sqrt(dx**2 + dy**2) * xi
+        split = np.where(step > increment, np.ceil(step / increment), 1.0)
+    if not solve_repeats:
+        still = (
+            (ax == np.r_[0.0, ax[:-1]])
+            & (ay == np.r_[0.0, ay[:-1]])
+            & (rho == np.r_[rho[:1], rho[:-1]])
+        )
+        split = np.where(still, 0.0, split)
+    total = float(split.sum())
+    return int(total) if total < 2.0**62 else 2**62
+
+
+def distributed_substep_budget(samples: int) -> int:
+    """Largest substep count the model takes for a record of ``samples``:
+    ``max(MAX_SUBSTEPS_PER_SAMPLE * samples, MIN_SUBSTEP_BUDGET)``."""
+    return max(MAX_SUBSTEPS_PER_SAMPLE * int(samples), MIN_SUBSTEP_BUDGET)
+
+
+def distributed_substep_count(
+    spec: HelicalLayerSpec,
+    kappa_x: FloatArray,
+    kappa_y: FloatArray,
+    *,
+    contact_pressure_Pa: FloatArray | None = None,
+    max_increment: float = DEFAULT_MAX_INCREMENT,
+    friction_law: FrictionLaw | None = None,
+) -> int:
+    """Substeps that :func:`distributed_friction_history` takes for a record.
+
+    The count of the kernels' subdivision rule (a lower bound: an increment
+    that fails to converge is halved). Zero where the bound is zero, which
+    the model returns without solving. A count above
+    :func:`distributed_substep_budget` is refused by the model.
+    """
+    kx = np.asarray(kappa_x, dtype=np.float64)
+    ky = np.asarray(kappa_y, dtype=np.float64)
+    pressure = (
+        np.full(kx.size, float(spec.contact_pressure_Pa))
+        if contact_pressure_Pa is None
+        else np.asarray(contact_pressure_Pa, dtype=np.float64)
+    )
+    p_ref = _reference_pressure(spec, pressure)
+    _unit, kappa_on = _onset_scales(spec, p_ref)
+    if not math.isfinite(kappa_on):
+        return 0
+    return _substep_count(
+        kx,
+        ky,
+        pressure / p_ref,
+        kappa_on,
+        float(spec.xi),
+        _validated_increment(max_increment),
+        active_friction_law(friction_law) is not None,
+    )
+
+
 def distributed_friction_history(
     spec: HelicalLayerSpec,
     kappa_x: FloatArray,
@@ -2226,9 +2360,8 @@ def distributed_friction_history(
     alpha = float(spec.lay_angle_rad)
     sin_a = abs(math.sin(alpha))
     mu = float(spec.mu)
-    p_ref = float(spec.contact_pressure_Pa)
-    if p_ref <= 0.0:
-        p_ref = float(pressure.max()) if pressure.size else 0.0
+    # Round-off pressures count as zero (PRESSURE_ROUNDOFF_FRACTION).
+    p_ref = _reference_pressure(spec, pressure)
     n_w = int(spec.n_wires)
     width = 2.0 * math.pi * spec.r_helix_m / n_w
     lam = mu * sin_a
@@ -2276,6 +2409,21 @@ def distributed_friction_history(
     k_f = float(spec.k_f)
     kappa_on = stress_unit / (k_f * spec.r_helix_m)
     kappa_c = xi * kappa_on
+    substeps = _substep_count(
+        kx, ky, pressure / p_ref, kappa_on, xi, increment, law is not None
+    )
+    budget = distributed_substep_budget(count)
+    if substeps > budget:
+        raise CableInputError(
+            f"the slip-onset curvature {kappa_on:.3g} 1/m (reference contact "
+            f"pressure {p_ref:.3g} Pa) is too small for the curvature steps of "
+            f"this record: the distributed model would take {substeps:.3g} "
+            f"substeps, {substeps / count:.3g} per sample (budget {budget:.3g}: "
+            f"{MAX_SUBSTEPS_PER_SAMPLE} per sample, at least "
+            f"{MIN_SUBSTEP_BUDGET:.0e}); the wires slide in gross slip over the "
+            "record. Use friction_model='direction_tied' (friction_model='auto' "
+            "keeps it for such a layer)"
+        )
     shape = np.ones(n_w) if spec.shape_g is None else np.asarray(spec.shape_g, float)
     if shape.shape != (n_w,) or not np.isfinite(shape).all() or np.any(shape < 0):
         raise CableInputError("shape_g must be finite, nonnegative and one per wire")
