@@ -8,6 +8,14 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The companion journal article is published: Seo, J. H. (2026), Global-to-local fatigue and
+  fretting loading analysis of dynamic power cables for floating offshore wind turbines,
+  *Ocean Engineering* 376, 129821, https://doi.org/10.1016/j.oceaneng.2026.129821.
+  `CITATION.cff` gives it as the preferred citation; the README, the How to cite page (with
+  BibTeX), the local-analysis guide and the paper-data README cite it.
+
 ### Fixed
 
 - `Project.save` and `Project.load` given a directory raise `IsADirectoryError` naming the path

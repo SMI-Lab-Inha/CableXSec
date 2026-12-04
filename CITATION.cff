@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: >-
-  If you use CableXSec in academic work, please cite this software entry with
-  the version you used. The journal article that describes the method is under
-  review; its reference will be added here when it is published.
+  If you use CableXSec in academic work, please cite the journal article that
+  describes the method (preferred-citation) and this software entry with the
+  version you used.
 title: "CableXSec: Component-resolved local cross-section mechanics of dynamic power cables"
 type: software
 abstract: >-
@@ -34,6 +34,20 @@ keywords:
   - wire fatigue
   - fretting
   - floating offshore wind
+preferred-citation:
+  type: article
+  title: >-
+    Global-to-local fatigue and fretting loading analysis of dynamic power cables for floating offshore wind turbines
+  authors:
+    - family-names: Seo
+      given-names: Jae Hoon
+      affiliation: "Department of Naval Architecture and Ocean Engineering, Inha University, Incheon, Republic of Korea"
+      orcid: "https://orcid.org/0000-0003-1047-2119"
+  journal: Ocean Engineering
+  year: 2026
+  volume: 376
+  start: "129821"
+  doi: "10.1016/j.oceaneng.2026.129821"
 references:
   - type: article
     title: >-

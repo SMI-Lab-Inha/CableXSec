@@ -154,11 +154,16 @@ in [`validation/`](validation/README.md), including the data of the companion jo
 
 ## Citation
 
-If you use CableXSec in academic work, please cite the software release (CableXSec 0.2.3);
-[CITATION.cff](CITATION.cff) contains the entry (GitHub **Cite this repository**) and the
-manual's [How to cite](https://cablexsec.readthedocs.io/en/latest/citing.html) page gives
-BibTeX. The journal article that describes the method is under review; its reference will be
-added when it is published. Global-to-local studies with CableDyn should also cite CableDyn
+If you use CableXSec in academic work, please cite the journal article that describes the
+method:
+
+> Seo, J. H. (2026). Global-to-local fatigue and fretting loading analysis of dynamic power cables for floating offshore wind turbines. *Ocean Engineering* 376, 129821.
+> <https://doi.org/10.1016/j.oceaneng.2026.129821>
+
+and the software release you used (CableXSec 0.2.3). [CITATION.cff](CITATION.cff) contains both
+entries (GitHub **Cite this repository**), and the manual's
+[How to cite](https://cablexsec.readthedocs.io/en/latest/citing.html) page gives BibTeX.
+Global-to-local studies with CableDyn should also cite CableDyn
 ([Ocean Engineering 368, 128332, 2026](https://doi.org/10.1016/j.oceaneng.2026.128332)).
 
 ## Contributing and support
