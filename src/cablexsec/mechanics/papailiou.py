@@ -937,10 +937,8 @@ def wire_slip_history(
     the onset. On planar and flat elliptical paths (minor over major axis up
     to about 0.3) they are at or above the distributed ranges instead.
     :func:`~cablexsec.analysis.fatigue.compute_fatigue` therefore offers
-    ``friction_model="auto"``, which takes the distributed model for every
-    such path and becomes its default in a later release; until then its
-    default (this law) warns on a non-planar path
-    (:class:`~cablexsec.provenance.DirectionTiedFrictionWarning`).
+    ``friction_model="auto"``, its default since 0.3.0, which takes the
+    distributed model for every such path and this law on planar ones.
     Frictional heat uses the distributed dissipation
     (:func:`~cablexsec.analysis.thermal_coupling.record_friction_work`).
 

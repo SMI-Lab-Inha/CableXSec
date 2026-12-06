@@ -36,6 +36,7 @@ dependencies = [
   "pydantic>=2",
   "pyyaml>=6.0",
   "rainflow>=3.2",
+  "numba>=0.65",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -64,8 +65,8 @@ Releases = "https://github.com/SMI-Lab-Inha/CableXSec/releases"
 # Independent conic solver for the cross-check script
 # validation/scripts/concentric_conductor_bend.py; the package does not import it.
 contact = ["clarabel>=0.11,<0.12"]
-# Compiled slip-stress and rainflow kernels (cablexsec._numba); without them the
-# results agree to round-off, only slower. The lower bound is the tested release.
+# numba (the compiled kernels) is a core dependency since 0.3.0; the extra stays so
+# that install commands written for earlier releases keep working.
 fast = ["numba>=0.65"]
 dev = [
   "build>=1.2",

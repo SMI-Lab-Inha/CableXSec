@@ -1007,13 +1007,33 @@ def test_compute_fatigue_thermal_inputs_with_a_law():
     tension = 50e3 + 5e3 * np.sin(2 * np.pi * t / 10)
     hot = ThermalHistory.uniform(cable, [0.0, 40.0, 80.0], 45.0)
     state = hot.blocks()[0].state
+    # The test is about the times, not the friction model: the direction-tied law
+    # throughout (under "auto" this non-planar record takes the distributed model,
+    # 38 s compiled and far longer on the reference path).
+    law = "direction_tied"
     frozen = cx.compute_fatigue(
-        cable, kx, ky, tension_N=tension, thermal=state, friction_law=RATE, time_s=t
+        cable,
+        kx,
+        ky,
+        tension_N=tension,
+        thermal=state,
+        friction_law=RATE,
+        time_s=t,
+        friction_model=law,
     )
     history = cx.compute_fatigue(
-        cable, kx, ky, tension_N=tension, thermal=hot, friction_law=RATE, time_s=t
+        cable,
+        kx,
+        ky,
+        tension_N=tension,
+        thermal=hot,
+        friction_law=RATE,
+        time_s=t,
+        friction_model=law,
     )
-    plain = cx.compute_fatigue(cable, kx, ky, tension_N=tension, thermal=state)
+    plain = cx.compute_fatigue(
+        cable, kx, ky, tension_N=tension, thermal=state, friction_model=law
+    )
     for name, damage in frozen.D_total_per_wire.items():
         # Identical blocks: the history equals the frozen state.
         np.testing.assert_allclose(
@@ -1026,7 +1046,14 @@ def test_compute_fatigue_thermal_inputs_with_a_law():
     # A static law needs no times: the history still takes them, a frozen
     # state refuses them (as without a law).
     cx.compute_fatigue(
-        cable, kx, ky, tension_N=tension, thermal=hot, friction_law=BREAKAWAY, time_s=t
+        cable,
+        kx,
+        ky,
+        tension_N=tension,
+        thermal=hot,
+        friction_law=BREAKAWAY,
+        time_s=t,
+        friction_model=law,
     )
     with pytest.raises((CableInputError, CableSchemaError), match="time_s"):
         cx.compute_fatigue(cable, kx, ky, tension_N=tension, thermal=state, time_s=t)

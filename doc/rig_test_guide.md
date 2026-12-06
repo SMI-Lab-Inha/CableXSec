@@ -37,8 +37,8 @@ print(g.ranges, g.range_sectional, g.range_by_mu)
 
 Run time is about 5 s per case on one thread for this cable (two layers,
 160 wires, about 100 candidate gauges, three friction coefficients) with
-the compiled kernels (`pip install -e .[fast]`). Without `numba` the
-anchored-wire solver runs on a NumPy path with the same results but is one to
+the compiled kernels (numba, a core dependency since 0.3.0). With
+`CABLEXSEC_DISABLE_NUMBA=1` the anchored-wire solver runs on a NumPy path with the same results but is one to
 two orders of magnitude slower.
 
 ## 2. Inputs

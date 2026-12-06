@@ -115,12 +115,10 @@ history of the two curvature components. Three friction laws are available:
 - `"distributed"`: the friction force is solved along one pitch, which
   removes the dependence on a bending direction.
 
-The fatigue functions also take `"auto"`: the direction-tied law for a planar
-curvature path, the distributed law for any other. Their default is
-`"direction_tied"` in this release and changes to `"auto"` in the next one;
-until then the default warns (`DirectionTiedFrictionWarning`, a
-`FutureWarning`) when the path is not planar, the only case in which the two
-differ. Section 9 of the local analysis guide helps choose
+The fatigue functions also take `"auto"`, their default since 0.3.0: the
+direction-tied law for a planar curvature path, the distributed law for any
+other. Up to 0.2.x the default was `"direction_tied"`; the two differ only on
+a path that is not planar. Section 9 of the local analysis guide helps choose
 between them.
 
 The laws differ when the bending direction rotates. The direction-tied cap

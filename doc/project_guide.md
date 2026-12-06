@@ -172,7 +172,7 @@ unchanged; a version 1 file that names a newer analysis kind is rejected. Saving
   `AnalysisRunner().run(model, request, series)` in worker processes; keep
   project edits on one thread.
 - The engine snapshot records the installed numba version (`null` when not
-  installed) but not whether `CABLEXSEC_DISABLE_NUMBA` was set. The compiled
+  installed, possible up to 0.2.x) but not whether `CABLEXSEC_DISABLE_NUMBA` was set. The compiled
   kernels reproduce the reference results, so this does not change damage.
 - Project-local material or S–N catalogues are not supported: curves
   registered with `register_sn_curve` (and materials with

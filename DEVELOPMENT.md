@@ -18,12 +18,13 @@ environment in `environment.yml` provides Python and the developer tools
 ```powershell
 conda env create -f environment.yml
 conda activate cablexsec
-python -m pip install -e ".[dev,fast,contact]"
+python -m pip install -e ".[dev,contact]"
 pre-commit install
 ```
 
-The extras are optional at run time: `fast` adds `numba` for the compiled slip-stress
-and rainflow kernels, `contact` adds `clarabel`, an independent solver used only by the
+`numba`, for the compiled slip-stress, friction and rainflow kernels, is a core
+dependency since 0.3.0 (the `fast` extra is kept for older install commands). The
+extra `contact` adds `clarabel`, an independent solver used only by the
 cross-check script `validation/scripts/concentric_conductor_bend.py` and its test. Setting `CABLEXSEC_DISABLE_NUMBA=1` selects the NumPy reference path even
 when `numba` is installed.
 
@@ -43,7 +44,9 @@ own numba cache (`tests/conftest.py`). Do not run it with several workers withou
 limiting the threads of each worker; set `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
 `OPENBLAS_NUM_THREADS` and `NUMBA_NUM_THREADS` to `1`. The coverage gate
 `python release/check_coverage.py --fail-under 95` takes `--numprocesses 4` in the same
-way. The tests import the reproduction scripts of `validation/scripts/` by name
+way. `python release/check_reference_path.py --numprocesses 4` runs the kernel and
+reference-path tests with `CABLEXSEC_DISABLE_NUMBA=1`, as the CI job "Tests without
+the compiled kernels" does. The tests import the reproduction scripts of `validation/scripts/` by name
 (`tests/conftest.py` puts that folder on the import path).
 
 | Marker | Tests |

@@ -84,8 +84,6 @@ from cablexsec.analysis.fatigue import (
     FrictionModel,
     RainflowCounter,
     WirePositions,
-    _warn_default_direction_tied,
-    curvature_path_out_of_plane_ratio,
     rainflow_cycles,
 )
 from cablexsec.analysis.fatigue import (
@@ -2278,9 +2276,8 @@ def compute_fatigue(
         otherwise; both give the same damage. See
         :func:`cablexsec.analysis.fatigue.compute_fatigue`.
     friction_model : {"direction_tied", "auto", "distributed", "progressive"}, optional
-        Armour friction-stress model. ``"direction_tied"`` (the default,
-        ``None``) keeps the pointwise Papailiou cap at the held bending
-        direction. ``"progressive"``
+        Armour friction-stress model. ``"direction_tied"`` keeps the pointwise
+        Papailiou cap at the held bending direction. ``"progressive"``
         splits each wire of that law into parallel sub-elements whose caps
         average to the same cap (gap G8; settings ``progressive``, default the
         friction-continuity density). ``"distributed"``
@@ -2289,17 +2286,13 @@ def compute_fatigue(
         stiffness ``xi/(1 - xi)``; the model and its parameters are recorded in
         ``provenance``. It requires a constant stick modulus over
         ``section_states`` and a thermal history (one ``ThermalState`` per
-        call). ``"auto"`` (opt-in) takes the direction-tied model for a
-        planar curvature path and the distributed model for any other, where
+        call). ``"auto"`` (the default, ``None``) takes the direction-tied
+        model for a planar curvature path and the distributed model for any other, where
         it applies: the direction-tied cap turns with the bending direction
         and under rotating curvature gives friction-stress ranges below those
         of the distributed model. The model of every layer is recorded in
-        ``provenance``. The default changes to ``"auto"`` in a later
-        release: left at its default on a non-planar path (the only case in
-        which the two differ), the direction-tied model warns once per call
-        (:class:`~cablexsec.provenance.DirectionTiedFrictionWarning`, a
-        ``FutureWarning``, with the measured bias); the result of this
-        release is unchanged. See
+        ``provenance``. The default was ``"direction_tied"`` up to 0.2.x; the
+        two give the same result on a planar path, bit for bit. See
         :func:`cablexsec.analysis.fatigue.compute_fatigue`.
     distributed_nodes_per_pitch : int, dict[str, int] or None, optional
         Helix nodes per pitch for the distributed model (all layers or per
@@ -2422,12 +2415,7 @@ def compute_fatigue(
     require_finite(kx, "kappa_x")
     require_finite(ky, "kappa_y")
     if friction_model is None:
-        # The default law, with a warning on a non-planar path (once per call).
         friction_model = DEFAULT_FRICTION_MODEL
-        # stacklevel 3: this function, its material-scope wrapper, the caller.
-        _warn_default_direction_tied(
-            curvature_path_out_of_plane_ratio(kx, ky), stacklevel=3
-        )
     if thermal is not None:
         if contact_model is None:
             contact_model = "solved"

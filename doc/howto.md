@@ -189,13 +189,13 @@ cable coiled into a static tank with one twist per turn.
 <!-- howto-output: howto_05_coiling.py -->
 ```text
 D = 14.4 m: kappa = twist = 0.1389 1/m, torque 11.37 kN m
-  armour wire centre  -223.6 to -188.3 MPa, surface  -280.5 to -132.7 MPa
-  bird-caging capacity 231.7 MPa, buckling 0.965, yield 0.701
-  governing: armour (radial), utilisation 0.965, elastic True
+  armour wire centre  -223.9 to -188.5 MPa, surface  -295.6 to -116.8 MPa
+  bird-caging capacity 231.7 MPa, buckling 0.966, yield 0.739
+  governing: armour (radial), utilisation 0.966, elastic True
 D =  8.0 m: kappa = twist = 0.2500 1/m, torque 20.47 kN m
-  armour wire centre  -402.6 to -338.9 MPa, surface  -505.0 to -238.9 MPa
-  bird-caging capacity 231.7 MPa, buckling 1.737, yield 1.262
-  governing: armour (radial), utilisation 1.737, elastic False
+  armour wire centre  -403.0 to -339.4 MPa, surface  -532.0 to -210.3 MPa
+  bird-caging capacity 231.7 MPa, buckling 1.739, yield 1.330
+  governing: armour (radial), utilisation 1.739, elastic False
 ```
 
 The check is elastic. When the wires yield (`elastic False`) the stresses are
@@ -217,8 +217,8 @@ all from one record.
 
 <!-- howto-output: howto_06_fatigue_utilities.py -->
 ```text
-armour: critical layer inner_armour, wire at 0 deg, fibre at 0 deg
-  inner_armour  damage in 600 s 5.749e-05
+armour: critical layer inner_armour, wire at 354 deg, fibre at 0 deg
+  inner_armour  damage in 600 s 5.242e-05
   outer_armour  damage in 600 s 2.509e-06
 copper fibre: 122 cycles, max amplitude 1568 ue, damage 3.647e-05
 curvature: mean 60 s maximum 0.0479 1/m, 1 h most probable 0.0761, 90 % fractile 0.0941 1/m

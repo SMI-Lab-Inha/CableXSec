@@ -127,7 +127,7 @@ git clone https://github.com/SMI-Lab-Inha/CableXSec.git
 cd CableXSec
 conda env create -f environment.yml
 conda activate cablexsec
-python -m pip install -e ".[dev,fast,contact]"
+python -m pip install -e ".[dev,contact]"
 python -m pytest -q
 ```
 

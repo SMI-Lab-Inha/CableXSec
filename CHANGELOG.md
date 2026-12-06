@@ -8,6 +8,36 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The default armour friction model of the fatigue path is `friction_model="auto"`, as announced
+  since 0.2.0 for the release after the companion article: `compute_fatigue` (both APIs),
+  `wire_stress_field` and the sea-state batch take the direction-tied law on a planar curvature
+  path, with the same result as before, bit for bit, and the distributed helix model on any
+  other path where it applies. Results of non-planar curvature records change: on the 66 kV
+  record of tutorial 3 the largest inner-armour wire damage falls from 1.382e-8 to 1.168e-8 and
+  the governing wire moves from 181.3° to 142.4°. Pass `friction_model="direction_tied"` to
+  reproduce an earlier result. `DirectionTiedFrictionWarning`, which announced the change, is no
+  longer emitted; the class stays for warning filters and imports that name it.
+  The printed outputs and figures of tutorials 3 and 4, and the printed outputs of the how-to
+  recipes for coiling and the fatigue utilities, are those of the new default.
+- Tutorial 3 compares the recovered damage with `compute_fatigue` at an absolute tolerance of
+  zero: `np.allclose` at its default absolute tolerance of 1e-8 accepted any damage of that
+  size. Three test assertions on damage take the same tolerance.
+- `numba` (`numba>=0.65`) is a core dependency; up to 0.2.x it was the extra `fast`. The
+  default `"auto"` route runs the distributed friction model on every non-planar record, and
+  uncompiled that model is some 300 times slower (a 400-sample record of the Ménard cable, three
+  `compute_fatigue` calls: 0.8 s compiled, 250 s on the NumPy reference path), so an
+  installation without the extra would have looked hung. The `fast` extra stays, so that install commands
+  written for earlier releases still work. `CABLEXSEC_DISABLE_NUMBA=1` still selects the
+  reference path, with the same results to round-off. The CI job "Tests without the compiled
+  kernels" now runs the kernel and reference-path tests on that path instead of the whole
+  suite. `test_forced_numpy_fallback_matches_compiled_path` switches off the kernels of the
+  direction-tied law, so it now names that law: under the new default its non-planar record
+  took the distributed model, whose kernel has its own test.
+  `test_compute_fatigue_thermal_inputs_with_a_law`, which checks how the sample times reach
+  the thermal history and the friction law, names the direction-tied law too.
+
 ### Fixed
 
 - The distributed friction model (`friction_model="distributed"`, and `"auto"` on a non-planar

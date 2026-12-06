@@ -187,7 +187,7 @@ armour governs):
 
 | Friction model | `contact_model` default (bounded) | `contact_model="solved"` |
 | --- | --- | --- |
-| `direction_tied` (default) | 1.31e-9 | 7.88e-10 |
+| `direction_tied` (default up to 0.2.x) | 1.31e-9 | 7.88e-10 |
 | `distributed` | 1.30e-9 | 7.77e-10 |
 
 Since the normal local bending of the wires follows their slip state
