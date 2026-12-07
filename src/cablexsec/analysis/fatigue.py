@@ -96,6 +96,8 @@ from cablexsec.mechanics.distributed_friction import (
     DEFAULT_MAX_INCREMENT,
     DEFAULT_NODES_PER_WIRE,
     FRICTION_MODELS,
+    distributed_substep_budget,
+    distributed_substep_count,
     distributed_wire_friction_stress,
 )
 from cablexsec.mechanics.fast_slip import wire_friction_stress
@@ -122,7 +124,6 @@ from cablexsec.mechanics.tendon_bending import LateralRelief, TransverseSlipMode
 from cablexsec.mechanics.tendon_section import WireSection
 from cablexsec.mechanics.wire_stress import local_bending_fibre_stress
 from cablexsec.provenance import (
-    DirectionTiedFrictionWarning,
     FrictionModelFallbackWarning,
     Provenance,
     real_array,
@@ -137,13 +138,11 @@ _FAST_FIELD = HAVE_NUMBA
 RainflowCounter = Literal["auto", "compiled", "reference"]
 FrictionModel = Literal["auto", "direction_tied", "distributed", "progressive"]
 #: Armour friction model of :func:`compute_fatigue` when ``friction_model`` is
-#: left at ``None`` (the planned change to ``"auto"`` is announced by
-#: :class:`~cablexsec.provenance.DirectionTiedFrictionWarning`).
-DEFAULT_FRICTION_MODEL: FrictionModel = "direction_tied"
+#: left at ``None``: ``"auto"`` since 0.3.0 (``"direction_tied"`` before).
+DEFAULT_FRICTION_MODEL: FrictionModel = "auto"
 DistributedBound = Literal["signed", "uniform"]
 #: Out-of-plane ratio (:func:`curvature_path_out_of_plane_ratio`) at or below
-#: which ``friction_model="auto"`` treats a curvature path as planar (and above
-#: which the default direction-tied law warns).
+#: which ``friction_model="auto"`` treats a curvature path as planar.
 PLANAR_PATH_TOLERANCE = 1e-3
 #: Smallest range about the mean, relative to the largest curvature, against
 #: which :func:`curvature_path_out_of_plane_ratio` judges a path. Six
@@ -153,8 +152,9 @@ PLANAR_PATH_TOLERANCE = 1e-3
 #: plane against this floor; cycles normal to a static bend count from 1e-5
 #: of it.
 _PATH_SPREAD_FLOOR = 1e-2
-#: Measured bias of the direction-tied law under rotating curvature, quoted by
-#: :class:`~cablexsec.provenance.DirectionTiedFrictionWarning`.
+#: Measured bias of the direction-tied law under rotating curvature, quoted
+#: whenever that law runs on a non-planar path (the fallback warning of
+#: ``friction_model="auto"`` and the provenance limitation).
 DIRECTION_TIED_ROTATION_BIAS = (
     "under a steadily rotating curvature at twice the slip onset its largest "
     "per-wire friction-stress range was 0.94 (template interface, xi = 0.81) "
@@ -314,8 +314,21 @@ def _resolve_friction_model(
     out_of_plane: float,
     stick_modulus_Pa: FloatArray | None,
     friction_law: FrictionLaw | None,
+    kappa_x: FloatArray,
+    kappa_y: FloatArray,
+    contact_pressure_Pa: FloatArray | None,
+    max_increment: float,
 ) -> tuple[str, str]:
-    """Friction model of one layer and, for ``"auto"``, why it fell back."""
+    """Friction model of one layer and, for ``"auto"``, why it fell back.
+
+    The distributed model is not taken for a record whose curvature steps
+    are too large against its slip-onset curvature (a contact pressure near
+    zero): it would take more substeps than
+    :func:`~cablexsec.mechanics.distributed_friction.distributed_substep_budget`
+    allows, which
+    :func:`~cablexsec.mechanics.distributed_friction.distributed_friction_history`
+    refuses.
+    """
     _check_friction_model(friction_model)
     if friction_model != "auto":
         return friction_model, ""
@@ -324,6 +337,22 @@ def _resolve_friction_model(
     usable, reason = _distributed_spec(spec, stick_modulus_Pa, friction_law)
     if usable is None:
         return "direction_tied", reason
+    substeps = distributed_substep_count(
+        usable,
+        kappa_x,
+        kappa_y,
+        contact_pressure_Pa=contact_pressure_Pa,
+        max_increment=max_increment,
+        friction_law=friction_law,
+    )
+    samples = max(int(np.asarray(kappa_x).size), 1)
+    budget = distributed_substep_budget(samples)
+    if substeps > budget:
+        return "direction_tied", (
+            "its slip-onset curvature is too small for the curvature steps of the "
+            f"record (a contact pressure near zero): {substeps:.3g} substeps, "
+            f"{substeps / samples:.3g} per sample, above the budget {budget:.3g}"
+        )
     return "distributed", ""
 
 
@@ -335,23 +364,6 @@ def _warn_auto_fallback(name: str, reason: str, stacklevel: int) -> None:
         "not cover that case, and the direction-tied cap turns with the bending "
         f"direction: {DIRECTION_TIED_ROTATION_BIAS}",
         FrictionModelFallbackWarning,
-        stacklevel=stacklevel + 1,
-    )
-
-
-def _warn_default_direction_tied(out_of_plane: float, stacklevel: int) -> None:
-    """Warn that the default direction-tied law runs on a non-planar path."""
-    if out_of_plane <= PLANAR_PATH_TOLERANCE:
-        return
-    warnings.warn(
-        "the default friction_model will change from 'direction_tied' to 'auto' "
-        "in a later release; pass friction_model explicitly to keep the current "
-        "behaviour. This curvature path is not planar (out-of-plane ratio "
-        f"{out_of_plane:.3g} > {PLANAR_PATH_TOLERANCE:g}), so 'auto' would "
-        "solve the distributed helix model on every layer it covers. The "
-        "direction-tied cap turns "
-        f"with the bending direction: {DIRECTION_TIED_ROTATION_BIAS}.",
-        DirectionTiedFrictionWarning,
         stacklevel=stacklevel + 1,
     )
 
@@ -981,6 +993,10 @@ def _wire_stress_parts(
         else 0.0,
         stick_modulus_Pa,
         friction_law,
+        kappa_x,
+        kappa_y,
+        contact_pressure_Pa,
+        distributed_max_increment,
     )
     if progressive is not None and friction_model != "progressive":
         raise CableInputError(
@@ -1226,7 +1242,7 @@ def wire_stress_field(
     wire_modulus_Pa: FloatArray | None = None,
     stick_modulus_Pa: FloatArray | None = None,
     direction_hold_fraction: float = DIRECTION_HOLD_FRACTION,
-    friction_model: FrictionModel = "direction_tied",
+    friction_model: FrictionModel = "auto",
     distributed_nodes_per_pitch: int | None = None,
     distributed_max_increment: float = DEFAULT_MAX_INCREMENT,
     termination: TerminationSpec | None = None,
@@ -1256,7 +1272,7 @@ def wire_stress_field(
     otherwise identical.
 
     ``friction_model`` selects the armour friction stress: ``"direction_tied"``
-    (default, :func:`~cablexsec.mechanics.fast_slip.wire_friction_stress`) or
+    (:func:`~cablexsec.mechanics.fast_slip.wire_friction_stress`) or
     ``"distributed"``
     (:func:`~cablexsec.mechanics.distributed_friction.distributed_friction_history`
     with ``distributed_nodes_per_pitch``, ``distributed_max_increment`` and
@@ -1264,9 +1280,9 @@ def wire_stress_field(
     ``"progressive"`` splits each wire into parallel sub-elements on the
     direction-tied cap
     (:mod:`cablexsec.mechanics.progressive_friction`, settings ``progressive``).
-    ``"auto"`` (opt-in) takes the direction-tied model for a planar
-    curvature path and the distributed model otherwise, where it applies
-    (see :func:`compute_fatigue`).
+    ``"auto"`` (the default since 0.3.0, as in :func:`compute_fatigue`, whose
+    field it then reproduces) takes the direction-tied model for a planar
+    curvature path and the distributed model otherwise, where it applies.
     ``direction_hold_fraction`` applies to the direction-tied and progressive
     models.
 
@@ -1324,6 +1340,10 @@ def wire_stress_field(
             curvature_path_out_of_plane_ratio(kx, ky),
             stick_modulus_Pa,
             friction_law,
+            kx,
+            ky,
+            contact_pressure_Pa,
+            distributed_max_increment,
         )
         if reason:
             _warn_auto_fallback(layer.name, reason, stacklevel=2)
@@ -1783,8 +1803,8 @@ def compute_fatigue(
         ``DIRECTION_HOLD_FRACTION``); ``0`` reproduces the earlier update.
         Used by the direction-tied friction model only.
     friction_model : {"direction_tied", "auto", "distributed", "progressive"}, optional
-        Armour friction-stress model. ``"direction_tied"`` (the default,
-        ``None``) is the pointwise Papailiou cap at the held bending direction
+        Armour friction-stress model. ``"direction_tied"`` is the pointwise
+        Papailiou cap at the held bending direction
         (:mod:`cablexsec.mechanics.fast_slip`). ``"distributed"`` solves the
         elastic--Coulomb friction field along one pitch of the helix with the
         capstan bound ``mu |sin a|`` and interface stiffness
@@ -1795,8 +1815,8 @@ def compute_fatigue(
         splits each wire of the direction-tied law into parallel sub-elements
         whose caps average to the same cap
         (:mod:`cablexsec.mechanics.progressive_friction`, gap G8; settings in
-        ``progressive``). ``"auto"`` (opt-in) takes the direction-tied model
-        when the curvature path is planar (out-of-plane ratio
+        ``progressive``). ``"auto"`` (the default, ``None``) takes the
+        direction-tied model when the curvature path is planar (out-of-plane ratio
         :func:`curvature_path_out_of_plane_ratio` at most
         ``PLANAR_PATH_TOLERANCE``) and the distributed model otherwise; a
         layer that the distributed model does not cover exactly (rigid
@@ -1808,11 +1828,8 @@ def compute_fatigue(
         under a steadily rotating curvature its stress ranges fall below those
         of the distributed model (to 0.86 of them at twice the slip onset on a
         near-rigid interface), while on planar and flat elliptical paths they
-        are at or above them. The default changes to ``"auto"`` in a later
-        release: left at its default on a non-planar path (the only case in
-        which the two differ), the model warns once per call
-        (:class:`~cablexsec.provenance.DirectionTiedFrictionWarning`, a
-        ``FutureWarning``); the result of this release is unchanged.
+        are at or above them. The default was ``"direction_tied"`` up to
+        0.2.x; the two give the same result on a planar path, bit for bit.
     distributed_nodes_per_pitch : int, dict[str, int] or None, optional
         Helix nodes per pitch of the distributed model, for every layer or per
         layer name (default ``DEFAULT_NODES_PER_WIRE`` times the wire count of
@@ -1917,7 +1934,6 @@ def compute_fatigue(
     :class:`~cablexsec.provenance.UnevaluatedFatigueCurveWarning`.
     """
     compiled = _use_compiled_counter(rainflow_counter)
-    default_model = friction_model is None
     if friction_model is None:
         friction_model = DEFAULT_FRICTION_MODEL
     _check_friction_model(friction_model)
@@ -2075,8 +2091,6 @@ def compute_fatigue(
     clamp_summary: dict[str, dict[str, float | bool | str]] = {}
     fibre_angles = np.arange(n_fibres) * (2 * math.pi / n_fibres)
     out_of_plane = curvature_path_out_of_plane_ratio(kx, ky)
-    if default_model:
-        _warn_default_direction_tied(out_of_plane, stacklevel=2)
     chosen_model: dict[str, str] = {}
     fallback_reason: dict[str, str] = {}
     if count_from:
@@ -2093,8 +2107,19 @@ def compute_fatigue(
         spec = layer.spec
         name = layer.name
         layer_stick = None if stick_modulus_Pa is None else stick_modulus_Pa[name]
+        layer_pressure = (
+            None if contact_pressure_Pa is None else contact_pressure_Pa.get(name)
+        )
         model, reason = _resolve_friction_model(
-            friction_model, spec, out_of_plane, layer_stick, friction_law
+            friction_model,
+            spec,
+            out_of_plane,
+            layer_stick,
+            friction_law,
+            kx,
+            ky,
+            layer_pressure,
+            distributed_max_increment,
         )
         chosen_model[name] = model
         if reason:
@@ -2112,7 +2137,7 @@ def compute_fatigue(
             tension_N,
             EA_full_N,
             None if thermal_stress_Pa is None else thermal_stress_Pa.get(name),
-            None if contact_pressure_Pa is None else contact_pressure_Pa.get(name),
+            layer_pressure,
             axial_strain=axial_strain,
             normal_stress_Pa=None
             if normal_stress_Pa is None

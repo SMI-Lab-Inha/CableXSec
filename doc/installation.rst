@@ -9,21 +9,21 @@ is distributed through its GitHub repository; it is not published on a package i
 From a release
 --------------
 
-Download ``cablexsec-0.2.4-py3-none-any.whl`` and ``SHA256SUMS.txt`` from the
-`v0.2.4 release <https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4>`_, compare
-the checksum, and install the wheel with its optional extras:
+Download ``cablexsec-0.3.0-py3-none-any.whl`` and ``SHA256SUMS.txt`` from the
+`v0.3.0 release <https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0>`_, compare
+the checksum, and install the wheel:
 
 .. code-block:: powershell
 
-   Get-FileHash cablexsec-0.2.4-py3-none-any.whl -Algorithm SHA256
-   python -m pip install "cablexsec-0.2.4-py3-none-any.whl[fast]"
+   Get-FileHash cablexsec-0.3.0-py3-none-any.whl -Algorithm SHA256
+   python -m pip install "cablexsec-0.3.0-py3-none-any.whl"
 
 From the repository
 -------------------
 
 .. code-block:: powershell
 
-   python -m pip install "cablexsec[fast] @ git+https://github.com/SMI-Lab-Inha/CableXSec.git@v0.2.4"
+   python -m pip install "cablexsec @ git+https://github.com/SMI-Lab-Inha/CableXSec.git@v0.3.0"
 
 or, for development, clone the repository and install it in editable mode (see
 :doc:`development`):
@@ -32,7 +32,7 @@ or, for development, clone the repository and install it in editable mode (see
 
    git clone https://github.com/SMI-Lab-Inha/CableXSec.git
    cd CableXSec
-   python -m pip install -e ".[dev,fast,contact]"
+   python -m pip install -e ".[dev,contact]"
 
 Optional extras
 ---------------
@@ -44,9 +44,11 @@ Optional extras
    * - Extra
      - Adds
    * - ``fast``
-     - ``numba``: compiled per-wire slip-stress and rainflow kernels. Results agree with the
-       NumPy reference to floating-point round-off and rainflow counts are bitwise equal;
-       ``CABLEXSEC_DISABLE_NUMBA=1`` selects the reference path.
+     - ``numba``: compiled per-wire slip-stress, friction and rainflow kernels. Up to 0.2.x
+       an extra; since 0.3.0 a core dependency, and the extra is kept so that earlier
+       install commands still work. Results agree with the NumPy reference to
+       floating-point round-off and rainflow counts are bitwise equal;
+       ``CABLEXSEC_DISABLE_NUMBA=1`` selects the reference path, which is much slower.
    * - ``contact``
      - ``clarabel``: an independent conic solver used only by the cross-check script
        ``validation/scripts/concentric_conductor_bend.py`` and its test; the package's own

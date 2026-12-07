@@ -25,7 +25,7 @@ import cablexsec as cx
 
 - CableXSec version (`python -c "import cablexsec; print(cablexsec.__version__)"`):
 - Installed from: release wheel, source checkout, or `pip install git+...`
-- Optional extras installed (`fast`, `contact`):
+- Optional extras installed (`contact`; `fast` before 0.3.0):
 - OS:
 - Python version:
 

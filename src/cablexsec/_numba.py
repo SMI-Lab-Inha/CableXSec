@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jae Hoon Seo, SMI Lab, Inha University
-"""Optional ``numba`` support shared by the compiled kernels.
+"""``numba`` support shared by the compiled kernels.
 
-``numba`` is an optional dependency (extra ``fast``). When it is importable,
-:func:`njit` compiles the decorated function; otherwise, or when the
+``numba`` is a core dependency since 0.3.0 (up to 0.2.x the extra ``fast``).
+When it is importable, :func:`njit` compiles the decorated function; when it
+is not (an installation that skipped dependencies), or when the
 environment variable ``CABLEXSEC_DISABLE_NUMBA`` is set to ``1``, ``true``,
 ``yes`` or ``on``, :func:`njit` returns the function unchanged and the same
 algorithm runs as ordinary Python. Callers that have a faster NumPy or

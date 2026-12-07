@@ -18,11 +18,11 @@ From a source checkout:
 
 ```text
 pip install -e .
-pip install -e ".[fast]"      # optional compiled kernels (numba)
 pip install -e ".[contact]"   # optional: Clarabel, for one validation cross-check only
 ```
 
-Without the compiled kernels the results agree to round-off, only slower.
+numba (the compiled kernels) is a core dependency since 0.3.0. With
+`CABLEXSEC_DISABLE_NUMBA=1` the results agree to round-off, much more slowly.
 
 ## 2. A project, step by step
 

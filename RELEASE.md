@@ -39,7 +39,7 @@ python release/audit_release_tree.py --archive-ref HEAD
 In a fresh environment with Python 3.11 and again with Python 3.12:
 
 ```powershell
-python -m pip install -e ".[dev,fast,contact]"
+python -m pip install -e ".[dev,contact]"
 python -m pytest -q --cov --cov-branch --cov-report=term-missing
 python -m ruff check cablexsec tests examples validation release
 python -m ruff format --check cablexsec tests examples validation release

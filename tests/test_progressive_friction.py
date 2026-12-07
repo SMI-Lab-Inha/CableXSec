@@ -363,7 +363,9 @@ def test_compute_mkappa_progressive(menard):
 def test_compute_fatigue_progressive(menard):
     t = np.linspace(0, 20 * np.pi, 600)
     kx, ky = 0.05 * np.sin(t), 0.03 * np.cos(1.3 * t)
-    base = cx.compute_fatigue(menard, kx, ky, n_fibres=8)
+    base = cx.compute_fatigue(
+        menard, kx, ky, n_fibres=8, friction_model="direction_tied"
+    )
     one = cx.compute_fatigue(
         menard,
         kx,

@@ -125,12 +125,13 @@ verification gates and active limitations. Read it.
 
 ```powershell
 pip install -e .
-pip install -e .[fast]   # optional numba; enables the compiled kernels (Section 9)
 ```
 
-numba is the optional extra `fast`. Without it (or with
-`CABLEXSEC_DISABLE_NUMBA=1`) the same functions run on a NumPy/pure-Python
-path with identical results, only slower.
+numba, for the compiled kernels (Section 9), is a core dependency since 0.3.0
+(up to 0.2.x the extra `fast`). With `CABLEXSEC_DISABLE_NUMBA=1` the same
+functions run on a NumPy/pure-Python path with identical results, much slower:
+the distributed friction model of the default `"auto"` route runs some 300
+times slower.
 
 ## 4. Inputs
 
@@ -1687,31 +1688,27 @@ of this route on a one-hour sea state of the 66 kV template.
 The pure-Python routines remain the reference implementation.
 `tests/test_fast_slip.py` and `tests/test_fast_rainflow.py` require the
 compiled kernels to reproduce them cycle for cycle; damage is identical. The
-first call compiles and caches the kernels; without numba the same functions
-run uncompiled.
+first call compiles and caches the kernels; with `CABLEXSEC_DISABLE_NUMBA=1`
+the same functions run uncompiled.
 
 ### Choosing the armour friction model
 
 `compute_fatigue` (and `wire_stress_field`) take `friction_model`:
 
-- `"direction_tied"` (default): each wire is an independent spring–slider with
+- `"direction_tied"` (the default up to 0.2.x): each wire is an independent spring–slider with
   the ξ-reduced stick stiffness and the Papailiou bounds of the current bending
   direction (held below `0.1 m κ_on`, `direction_hold_fraction`,
   `m = 1 − 3λ²/8`, `λ = μ |sin α|`).
 
-  **Planned change of the default.** The default of `compute_fatigue` becomes
-  `"auto"` (below) in a later release. The two are the same, bit for bit, on
-  a planar curvature path, so only non-planar paths change. Until then, left
-  at the default on a non-planar path (out-of-plane ratio above
-  `PLANAR_PATH_TOLERANCE`), `compute_fatigue` warns once per call
-  (`DirectionTiedFrictionWarning`, a `FutureWarning`, with the measured bias
-  below); the result of this release is unchanged. Pass `friction_model`
-  explicitly to keep the current behaviour (`"direction_tied"`) or to take the
-  coming one (`"auto"`) without the warning. The sea-state batch takes the
-  same default (`SeaStateBatchOptions.friction_model=None`) and warns the same
-  way, from its worker processes too; its manifest records the model the
-  default resolves to.
-- `"auto"` (opt-in): the direction-tied law for a planar curvature path and
+  **Default.** Since 0.3.0 the default of `compute_fatigue` is `"auto"`
+  (below); up to 0.2.x it was `"direction_tied"`. The two are the same, bit
+  for bit, on a planar curvature path (out-of-plane ratio at most
+  `PLANAR_PATH_TOLERANCE`), so only non-planar paths changed. Pass
+  `friction_model="direction_tied"` to reproduce an earlier non-planar
+  result. The sea-state batch takes the same default
+  (`SeaStateBatchOptions.friction_model=None`); its manifest records the model
+  the default resolves to.
+- `"auto"` (the default): the direction-tied law for a planar curvature path and
   the distributed law for any other. The path is planar when its out-of-plane ratio
   (`curvature_path_out_of_plane_ratio`: the largest distance of a sample
   `(κ_x, κ_y)` from the principal line through the origin, over the smaller of
@@ -1808,7 +1805,16 @@ cable, `examples/demo_05_fatigue_damage.py`, the long-term examples and the
 release profile) and 13 to 16 times on the 66 kV template (an hour sampled at
 10 Hz at 0.004 1/m: 43.6 s against 3.2 s; the 2000 s record of
 [template_66kv.md](template_66kv.md): 36 s against 2.2 s). Planar records keep
-the direction-tied cost under `"auto"`.
+the direction-tied cost under `"auto"`. `κ_on` is proportional to the contact
+pressure, so a layer with almost no pressure has almost no slip onset. A
+reference pressure at round-off (at most `1e-14` of the wire modulus, as an
+unclamped layer at zero tension returns) is zero pressure: no friction, as in
+the direction-tied law. A record that would need more substeps than its
+budget, 10 000 per sample (`MAX_SUBSTEPS_PER_SAMPLE`) and at least a million
+(`MIN_SUBSTEP_BUDGET`), is refused (its wires slide in gross slip over the
+record), and `"auto"` keeps the direction-tied law for that layer with a
+`FrictionModelFallbackWarning`; `distributed_substep_count` and
+`distributed_substep_budget` give the count and the budget of a record.
 
 **Rotating curvature.** The direction-tied cap is the friction stress
 accumulated from the current neutral axis, so it turns with the bending

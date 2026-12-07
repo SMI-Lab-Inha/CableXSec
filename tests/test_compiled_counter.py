@@ -206,10 +206,14 @@ def test_termination_amplification_counters_agree_bitwise():
 def test_forced_numpy_fallback_matches_compiled_path(monkeypatch):
     cable = cx.load_cable(cx.menard2023_yaml_path(), geometry_override=None)
     kx, ky = _curvature(300, 5)
-    compiled = cx.compute_fatigue(cable, kx, ky, n_fibres=8)
+    # _FAST_SLIP is the kernel of the direction-tied law; on this non-planar record the
+    # default "auto" would take the distributed model, whose kernel has its own test
+    # (tests/test_distributed_fast.py), so the law is named.
+    law = "direction_tied"
+    compiled = cx.compute_fatigue(cable, kx, ky, n_fibres=8, friction_model=law)
     monkeypatch.setattr(fatigue, "_FAST_SLIP", False)
     monkeypatch.setattr(fatigue, "_FAST_RAINFLOW", False)
-    fallback = cx.compute_fatigue(cable, kx, ky, n_fibres=8)
+    fallback = cx.compute_fatigue(cable, kx, ky, n_fibres=8, friction_model=law)
     # Rainflow counting is bitwise equal; the friction-stress kernel agrees
     # with wire_slip_history to round-off (tests/test_fast_slip.py), which
     # Miner sums amplify by at most the S-N slope.

@@ -295,7 +295,9 @@ def test_uniform_scf_scales_damage_by_k_to_the_m(menard):
     )
     m = get_sn_curve("saevik_2011_flat_steel").m1
     for name, values in base.D_bulk_per_fibre.items():
-        assert np.allclose(scaled.D_bulk_per_fibre[name], values * k**m, rtol=1e-9)
+        assert np.allclose(
+            scaled.D_bulk_per_fibre[name], values * k**m, rtol=1e-9, atol=0.0
+        )
     # Mean-only factors leave the ranges, hence the uncorrected damage, alone.
     mean_only = cx.compute_fatigue(
         menard,
@@ -305,7 +307,9 @@ def test_uniform_scf_scales_damage_by_k_to_the_m(menard):
         scf=ComponentSCF(axial_mean=1.5, friction_mean=1.4, source="test"),
     )
     for name, values in base.D_bulk_per_fibre.items():
-        assert np.allclose(mean_only.D_bulk_per_fibre[name], values, rtol=1e-9)
+        assert np.allclose(
+            mean_only.D_bulk_per_fibre[name], values, rtol=1e-9, atol=0.0
+        )
     assert "component SCF" in scaled.provenance.method
 
 

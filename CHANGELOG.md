@@ -8,6 +8,76 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This release
+makes `friction_model="auto"` the default of the fatigue path, as announced since 0.2.0, which
+changes the fatigue results of non-planar curvature records; makes `numba` a core dependency;
+and stops the distributed friction model from running without end at a contact pressure near
+zero. Mechanical, thermal and contact results, and the fatigue results of planar records, are
+unchanged.
+
+### Changed
+
+- The default armour friction model of the fatigue path is `friction_model="auto"`, as announced
+  since 0.2.0 for the release after the companion article: `compute_fatigue` (both APIs),
+  `wire_stress_field` and the sea-state batch take the direction-tied law on a planar curvature
+  path, with the same result as before, bit for bit, and the distributed helix model on any
+  other path where it applies. Results of non-planar curvature records change: on the 66 kV
+  record of tutorial 3 the largest inner-armour wire damage falls from 1.382e-8 to 1.168e-8 and
+  the governing wire moves from 181.3° to 142.4°. Pass `friction_model="direction_tied"` to
+  reproduce an earlier result. `DirectionTiedFrictionWarning`, which announced the change, is no
+  longer emitted; the class stays for warning filters and imports that name it.
+  The printed outputs and figures of tutorials 3 and 4, and the printed outputs of the how-to
+  recipes for coiling and the fatigue utilities, are those of the new default.
+- Tutorial 3 compares the recovered damage with `compute_fatigue` at an absolute tolerance of
+  zero: `np.allclose` at its default absolute tolerance of 1e-8 accepted any damage of that
+  size. Three test assertions on damage take the same tolerance.
+- `numba` (`numba>=0.65`) is a core dependency; up to 0.2.x it was the extra `fast`. The
+  default `"auto"` route runs the distributed friction model on every non-planar record, and
+  uncompiled that model is some 300 times slower (a 400-sample record of the Ménard cable, three
+  `compute_fatigue` calls: 0.8 s compiled, 250 s on the NumPy reference path), so an
+  installation without the extra would have looked hung. The `fast` extra stays, so that install commands
+  written for earlier releases still work. `CABLEXSEC_DISABLE_NUMBA=1` still selects the
+  reference path, with the same results to round-off. The CI job "Tests without the compiled
+  kernels" now runs the kernel and reference-path tests on that path instead of the whole
+  suite. `test_forced_numpy_fallback_matches_compiled_path` switches off the kernels of the
+  direction-tied law, so it now names that law: under the new default its non-planar record
+  took the distributed model, whose kernel has its own test.
+  `test_compute_fatigue_thermal_inputs_with_a_law`, which checks how the sample times reach
+  the thermal history and the friction law, names the direction-tied law too.
+
+### Fixed
+
+- The distributed friction model (`friction_model="distributed"`, and `"auto"` on a non-planar
+  path) no longer runs without end at a contact pressure near zero. It subdivides every sample
+  step in units of the slip-onset curvature, which is proportional to the reference pressure;
+  an unclamped layer at zero tension (the 66 kV template, which has no manufacturing clamping,
+  under the solved contact model) returns a pressure of round-off size (about 5e-10 Pa), and
+  a 50-sample record would have taken some 1e17 substeps. A reference pressure at or below
+  `PRESSURE_ROUNDOFF_FRACTION` (1e-14) of the wire modulus now counts as zero (no friction, as
+  an exact zero and the direction-tied law); a record that would take more substeps than its
+  budget, `MAX_SUBSTEPS_PER_SAMPLE` (10 000) per sample and at least `MIN_SUBSTEP_BUDGET`
+  (1 000 000), is refused with a `CableInputError` that names the slip-onset curvature, and
+  `"auto"` keeps the direction-tied law for such a layer with a `FrictionModelFallbackWarning`.
+  `distributed_substep_count` and `distributed_substep_budget` return the count and the budget.
+  Every record within its budget gives the same result as before, bit for bit.
+
+### Documentation
+
+- The install commands of the README and the manual no longer name the `fast` extra, and the
+  README quick start states that `numba` is a dependency and how to select the reference path.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.2.4 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
+
 ## [0.2.4] - 2026-12-04
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for
@@ -1577,6 +1647,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0
 [0.2.4]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4
 [0.2.3]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.3
 [0.2.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.2
