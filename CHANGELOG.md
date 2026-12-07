@@ -8,6 +8,18 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This release
+makes `friction_model="auto"` the default of the fatigue path, as announced since 0.2.0, which
+changes the fatigue results of non-planar curvature records; makes `numba` a core dependency;
+and stops the distributed friction model from running without end at a contact pressure near
+zero. Mechanical, thermal and contact results, and the fatigue results of planar records, are
+unchanged.
+
 ### Changed
 
 - The default armour friction model of the fatigue path is `friction_model="auto"`, as announced
@@ -53,6 +65,18 @@ All notable changes to CableXSec are recorded in this file. The format follows
   `"auto"` keeps the direction-tied law for such a layer with a `FrictionModelFallbackWarning`.
   `distributed_substep_count` and `distributed_substep_budget` return the count and the budget.
   Every record within its budget gives the same result as before, bit for bit.
+
+### Documentation
+
+- The install commands of the README and the manual no longer name the `fast` extra, and the
+  README quick start states that `numba` is a dependency and how to select the reference path.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.2.4 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
 
 ## [0.2.4] - 2026-12-04
 
@@ -1623,6 +1647,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0
 [0.2.4]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4
 [0.2.3]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.3
 [0.2.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.2
