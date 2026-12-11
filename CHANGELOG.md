@@ -8,6 +8,15 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This release
+lets the motion record of an armour section choose its friction law per layer. Every result of
+0.3.0 is unchanged.
+
 ### Added
 
 - `kinematic_history` accepts `friction_model="auto"` and chooses the armour friction law per
@@ -16,6 +25,13 @@ All notable changes to CableXSec are recorded in this file. The format follows
   otherwise the direction-tied law with a `FrictionModelFallbackWarning`. Each layer reports its
   law in `HelixField.friction_model`; `KinematicHistory.friction_model` keeps the model asked
   for. The explicit models give the same results as before.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.3.0 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
 
 ## [0.3.0] - 2026-12-07
 
@@ -1656,6 +1672,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.1]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.1
 [0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0
 [0.2.4]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4
 [0.2.3]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.3
