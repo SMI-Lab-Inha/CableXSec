@@ -8,6 +8,15 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `kinematic_history` accepts `friction_model="auto"` and chooses the armour friction law per
+  layer, as `compute_neutral_axes` and `compute_fatigue` do: the direction-tied law on a planar
+  curvature path, the distributed law on every other path where it applies to the layer, and
+  otherwise the direction-tied law with a `FrictionModelFallbackWarning`. Each layer reports its
+  law in `HelixField.friction_model`; `KinematicHistory.friction_model` keeps the model asked
+  for. The explicit models give the same results as before.
+
 ## [0.3.0] - 2026-12-07
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for

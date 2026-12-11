@@ -148,8 +148,13 @@ FloatArray = NDArray[np.float64]
 BoolArray = NDArray[np.bool_]
 IntArray = NDArray[np.int64]
 
-FrictionLaw = Literal["direction_tied", "distributed", "progressive"]
-FRICTION_LAWS: tuple[str, ...] = ("direction_tied", "distributed", "progressive")
+FrictionLaw = Literal["direction_tied", "distributed", "progressive", "auto"]
+FRICTION_LAWS: tuple[str, ...] = (
+    "direction_tied",
+    "distributed",
+    "progressive",
+    "auto",
+)
 
 SLIP_TOLERANCE = 1.0e-9
 """A station slips when its plastic drive changes by more than this share of
@@ -339,6 +344,8 @@ class KinematicHistory:
     layers: tuple[HelixField, ...]
     cores: HelixField | None
     friction_model: str
+    """The armour friction model asked for; with ``"auto"`` the law of each
+    layer is its ``HelixField.friction_model``."""
     provenance: Provenance
 
     @property
@@ -898,8 +905,14 @@ def kinematic_history(
     mu, contact_model : optional
         Armour friction coefficient and contact model, as
         :func:`cablexsec.compute_mkappa`.
-    friction_model : {"direction_tied", "distributed", "progressive"}
-        The armour friction law of the stress route.
+    friction_model : {"direction_tied", "distributed", "progressive", "auto"}
+        The armour friction law of the stress route. ``"auto"`` chooses it
+        per layer as :func:`cablexsec.compute_neutral_axes` and
+        :func:`cablexsec.compute_fatigue` do: the direction-tied law on a
+        planar curvature path, the distributed law on every other path where
+        it applies to the layer (otherwise the direction-tied law, with a
+        :class:`~cablexsec.provenance.FrictionModelFallbackWarning`). Each
+        layer reports its law in ``HelixField.friction_model``.
     core_friction : bool or CoreFrictionSpec, optional
         Add the slip of the laid cores (the core lay stage).
     core_utilisation : bool
@@ -914,6 +927,7 @@ def kinematic_history(
         Samples kept (increasing; default all). The friction laws always run
         over the whole history.
     """
+    from cablexsec.analysis.neutral_axis import _layer_models  # noqa: PLC0415
     from cablexsec.cable_adapters import (  # noqa: PLC0415
         cable_to_mkappa_specs,
         structural_armour_layers,
@@ -922,7 +936,8 @@ def kinematic_history(
 
     if friction_model not in FRICTION_LAWS:
         raise CableInputError(
-            "friction_model must be 'direction_tied', 'distributed' or 'progressive'"
+            "friction_model must be 'direction_tied', 'distributed', 'progressive' "
+            "or 'auto'"
         )
     kx = real_array(kappa_x, "kappa_x").reshape(-1)
     count = kx.size
@@ -964,20 +979,31 @@ def kinematic_history(
             models[layer.name] = armour_transverse_model(cable, layer, spec, static)
     elif isinstance(transverse, Mapping):
         models = dict(transverse)
-    pressures = dict(contact_pressure_Pa or {})
+    given = dict(contact_pressure_Pa or {})
+    pressures = {
+        layer.name: _history(
+            given[layer.name], count, f"contact pressure of {layer.name}"
+        )
+        for layer in armours
+        if given.get(layer.name) is not None
+    }
+    laws = _layer_models(
+        [(layer.name, spec) for layer, spec in zip(armours, specs, strict=True)],
+        kx,
+        ky,
+        friction_model,
+        pressures,
+    )
     fields = []
-    for layer, spec in zip(armours, specs, strict=True):
-        pressure = pressures.get(layer.name)
-        if pressure is not None:
-            pressure = _history(pressure, count, f"contact pressure of {layer.name}")
+    for layer, spec, law in zip(armours, specs, laws, strict=True):
         fields.append(
             _armour_field(
                 layer,
                 spec,
                 drive,
                 strain,
-                pressure,
-                friction_model,
+                pressures.get(layer.name),
+                law,
                 progressive,
                 models.get(layer.name),
             )
@@ -1039,7 +1065,7 @@ def kinematic_history(
         friction_model=friction_model,
         provenance=Provenance(
             method="wire slip along the helix from the friction law of the stress "
-            f"route ({friction_model.replace('_', ' ')}): the Coulomb slip strain "
+            f"route ({_laws_text(friction_model, laws)}): the Coulomb slip strain "
             "integrated along the wire, or the distributed law's own slip field",
             citations=(
                 "[KraincanicKebadze2001] (full-slip slip)",
@@ -1054,6 +1080,14 @@ def kinematic_history(
             limitations=tuple(limitations),
         ),
     )
+
+
+def _laws_text(friction_model: str, laws: Sequence[str]) -> str:
+    """The armour friction law of the provenance (``"auto"`` resolved)."""
+    if friction_model != "auto":
+        return friction_model.replace("_", " ")
+    chosen = sorted({law.replace("_", " ") for law in laws})
+    return f"{' and '.join(chosen) or 'direction tied'}, auto"
 
 
 # Public entry points read the cable's own materials when called directly.

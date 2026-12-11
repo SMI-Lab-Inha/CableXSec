@@ -11,6 +11,7 @@ gives its own slip field.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import warnings
 
@@ -33,6 +34,7 @@ from cablexsec.exceptions import CableInputError
 from cablexsec.materials import library
 from cablexsec.mechanics.distributed_friction import distributed_friction_history
 from cablexsec.mechanics.wire_stress import local_bending_fibre_stress
+from cablexsec.provenance import FrictionModelFallbackWarning
 
 #: Long friction histories run pure Python without numba (minutes per case).
 needs_numba = pytest.mark.skipif(
@@ -369,3 +371,83 @@ def test_transverse_slip_when_that_model_is_on() -> None:
         CABLE, structural_armour_layers(CABLE)[0], spec, 0.0
     )
     assert model.capacity_N_per_m >= 0.0 and model.G_Pa < model.E_Pa
+
+
+#: A non-planar curvature path: one turn of the bending direction.
+TURN = np.linspace(0.0, 2.0 * np.pi, 60)
+ROTATING = (0.01 * np.cos(TURN), 0.01 * np.sin(TURN))
+
+
+def _same_fields(auto: cx.KinematicHistory, explicit: cx.KinematicHistory) -> None:
+    for got, expected in zip(auto.layers, explicit.layers, strict=True):
+        assert got.friction_model == expected.friction_model
+        np.testing.assert_array_equal(got.slip_m, expected.slip_m)
+        np.testing.assert_array_equal(got.stress_Pa, expected.stress_Pa)
+
+
+def test_auto_keeps_the_direction_tied_law_on_a_planar_path() -> None:
+    """``friction_model="auto"`` on a planar path (here bending in a plane
+    turned from x) is the direction-tied history, with no fallback warning."""
+    kx, ky = CYCLE, 0.3 * CYCLE
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FrictionModelFallbackWarning)
+        auto = kinematic_history(CABLE, kx, ky, tension_N=60e3, friction_model="auto")
+    _same_fields(auto, kinematic_history(CABLE, kx, ky, tension_N=60e3))
+    assert {layer.friction_model for layer in auto.layers} == {"direction_tied"}
+    assert auto.friction_model == "auto"
+    assert "(direction tied, auto)" in auto.provenance.method
+
+
+@needs_numba
+def test_auto_takes_the_distributed_law_on_a_turning_path() -> None:
+    kx, ky = ROTATING
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FrictionModelFallbackWarning)
+        auto = kinematic_history(CABLE, kx, ky, tension_N=60e3, friction_model="auto")
+    explicit = kinematic_history(
+        CABLE, kx, ky, tension_N=60e3, friction_model="distributed"
+    )
+    _same_fields(auto, explicit)
+    assert {layer.friction_model for layer in auto.layers} == {"distributed"}
+    assert "(distributed, auto)" in auto.provenance.method
+
+
+@needs_numba
+def test_auto_chooses_the_law_per_layer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A layer the distributed law does not cover (a rigid interface) keeps the
+    direction-tied law, with a warning at the caller; the others take the
+    distributed law, each as if asked for alone."""
+    import cablexsec.cable_adapters as adapters  # noqa: PLC0415
+
+    build = adapters.cable_to_mkappa_specs
+
+    def rigid_inner(*args: object, **kwargs: object) -> list[object]:
+        specs = build(*args, **kwargs)  # type: ignore[arg-type]
+        return [dataclasses.replace(specs[0], xi=1.0), *specs[1:]]
+
+    monkeypatch.setattr(adapters, "cable_to_mkappa_specs", rigid_inner)
+    kx, ky = ROTATING
+    names = [layer.name for layer in structural_armour_layers(CABLE)]
+    with pytest.warns(FrictionModelFallbackWarning, match=names[0]) as calls:
+        auto = kinematic_history(CABLE, kx, ky, tension_N=60e3, friction_model="auto")
+    fallback = [w for w in calls if w.category is FrictionModelFallbackWarning]
+    assert len(fallback) == 1 and fallback[0].filename == __file__
+    assert [layer.friction_model for layer in auto.layers] == [
+        "direction_tied",
+        "distributed",
+    ]
+    tied = kinematic_history(CABLE, kx, ky, tension_N=60e3)
+    spread = kinematic_history(
+        CABLE, kx, ky, tension_N=60e3, friction_model="distributed"
+    )
+    _same_fields(
+        dataclasses.replace(auto, layers=auto.layers[:1]),
+        dataclasses.replace(tied, layers=tied.layers[:1]),
+    )
+    _same_fields(
+        dataclasses.replace(auto, layers=auto.layers[1:]),
+        dataclasses.replace(spread, layers=spread.layers[1:]),
+    )
+    assert "(direction tied and distributed, auto)" in auto.provenance.method
+    with pytest.raises(CableInputError, match="or 'auto'"):
+        kinematic_history(CABLE, kx, ky, friction_model="other")  # type: ignore[arg-type]
