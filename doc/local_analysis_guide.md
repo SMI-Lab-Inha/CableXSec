@@ -399,6 +399,16 @@ read-only snapshots; edit with `dataclasses.replace`.
   `compute_fatigue(..., axial_strain=strain, contact_tension_history_N=force)`
   with, for example, `force = strain * EA_fixed`, gives the damage of
   `tension_N=force`.
+- **Sample spacing**: the friction state is updated at the samples, each step a
+  straight segment in curvature and tension. On a planar path at constant
+  tension the damage does not depend on the spacing. On a biaxial path, or with
+  a varying tension, the curvature direction and the friction capacity change
+  within a step, and the damage depends on the spacing. On the bundled cables,
+  a record with 35 and 50 samples per cycle gave a governing damage 0.4 % to
+  7.2 % below that of the same record refined 64 times by linear
+  interpolation; refined 8 times, it was within 1 %
+  ([verification.md](verification.md#sampling-convergence)). Check the
+  damage of a governing section by refining its record.
 
 CableDyn runs are read section by section with `read_cabledyn_sections` and
 evaluated over sea states with `run_sea_state_batch`; see
