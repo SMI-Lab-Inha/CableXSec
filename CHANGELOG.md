@@ -11,9 +11,8 @@ All notable changes to CableXSec are recorded in this file. The format follows
 ### Added
 
 - `doc/model_selection.md`: for each armour friction model, contact model and the thermal
-  ladder, the required inputs, scope,
-  assumptions, measured cost, evidence, known failure modes and intended use, with the advice to
-  choose every model explicitly in a controlled study.
+  ladder, the required inputs, scope, assumptions, measured cost, evidence, known failure modes
+  and intended use, with the advice to choose every model explicitly in a controlled study.
 
 ### Changed
 
