@@ -35,23 +35,6 @@ whole study.
 | `"solved"` | cable definition; a manufacturing clamping state for friction-dependent results | concentric and three-core cables | coupled radial contact solution with the manufacturing residual wire stress ([radial_model.md](radial_model.md)) | about 2.5 s more | the radial-model gates ([radial_model.md](radial_model.md)) | a cable without a declared clamping state gives tension-induced contact only (`MissingClampingStateWarning`) | energised (thermal) analyses and studies of the clamping |
 | `"qp"` | cable definition | concentric cables only | KKT radial-compliance solver | not timed | cross-model studies | refuses non-concentric and three-core cables; can be singular on synthetic sections | controlled comparisons with the bounded chain |
 
-## Start-up removal in a sea-state batch (`lead_in`)
-
-| Option | Assumption | Known effect |
-| --- | --- | --- |
-| `"trim"` (default) | the friction state starts at the first retained sample | the friction state of the start-up is lost |
-| `"carry"` | the friction state runs from the start of the record; cycles count from `start_time_s` | needs no contact-life branch; the start-up itself must be physically meaningful |
-
-The two can differ by tens of per cent in damage when the start-up loads the
-friction state differently from the retained record. State the choice with
-the result.
-
-## Damage basis of a sea-state batch (`damage_basis`)
-
-`"bulk_with_termination"` (default) counts the stress ranges amplified by each
-layer's `termination_scf`; `"bulk"` leaves the factor out. Without a
-termination SCF the two are the same field.
-
 ## Thermal ladder
 
 The IEC 60287 ladder treats a three-core cable as one radial ladder with the
