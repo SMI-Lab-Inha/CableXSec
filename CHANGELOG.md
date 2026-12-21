@@ -20,6 +20,16 @@ All notable changes to CableXSec are recorded in this file. The format follows
   passed that profile.
 - Convergence records (`tests/test_convergence_records.py`): sample spacing of a biaxial or
   varying-tension record, fibres around each wire and distributed helix nodes.
+- `friction_model="auto"` within a factor of ten of its planarity switch evaluates every
+  layer with the model it did not choose, where that model applies, and reports the
+  disagreement: `FatigueResult.friction_model_comparison` gives per layer the other model,
+  the largest damage with each and their ratio (`FrictionModelComparison`), the
+  `FrictionModelProximityWarning` and the provenance quote the ratios, and the batch manifest
+  records them per run (`friction_model_comparison`). The damage fields stay those of the
+  chosen model; a layer that kept the direction-tied model because the distributed model does
+  not cover it has no comparison, and if the other model fails (a distributed increment that
+  does not converge) the chosen result is returned and the warning and the provenance name
+  the failure. Near the switch this costs a second friction solution of the compared layers.
 
 ### Documentation
 

@@ -1745,10 +1745,15 @@ the same functions run uncompiled.
   one, the largest difference near five times the onset; the step at the
   switch is that difference. When the
   ratio lies within a factor of ten of the switch (`1e-4` to `1e-2`,
-  `PLANAR_SWITCH_PROXIMITY`), `"auto"` warns
-  (`FrictionModelProximityWarning`) and the provenance carries the same
-  limitation. In a parametric or sensitivity study near the switch, set the
-  model explicitly or report both. A nearly constant curvature rounded in an
+  `PLANAR_SWITCH_PROXIMITY`), `"auto"` also evaluates every layer with the
+  model it did not choose, where that model applies, and reports the
+  disagreement: `FatigueResult.friction_model_comparison` gives per layer the
+  other model, the largest damage with each model and their ratio
+  (`FrictionModelComparison`), and the warning
+  (`FrictionModelProximityWarning`) and the provenance quote the ratios. The
+  damage fields stay those of the chosen model, and the evaluation costs a
+  second friction solution of those layers. In a parametric or sensitivity
+  study near the switch, set the model explicitly or report both. A nearly constant curvature rounded in an
   output file (ratio up to 7.1e-4, above) can fall in this band too.
 - `"distributed"`: the friction force is solved along one pitch of the helix
   with interface shear stiffness `k̂ = ξ/(1 − ξ)` and the capstan bound

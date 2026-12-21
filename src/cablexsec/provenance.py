@@ -115,7 +115,11 @@ class FrictionModelProximityWarning(UserWarning):
     :data:`~cablexsec.analysis.fatigue.PLANAR_PATH_TOLERANCE`. There a small
     change of the minor curvature moves the record across the switch between
     the direction-tied and the distributed models, which differ even on a
-    planar path, so the damage steps at the switch. Choose the model
+    planar path, so the damage steps at the switch. ``compute_fatigue`` then
+    also evaluates every layer with the other model, where it applies, and the
+    warning quotes the ratio of the two largest damages
+    (``FatigueResult.friction_model_comparison``), or names the failure if the
+    other model could not be evaluated. Choose the model
     explicitly, or report both, in a controlled study.
     """
 
