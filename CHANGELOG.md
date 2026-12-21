@@ -8,6 +8,17 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-22
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This is a
+correctness release from an external review. Results change in four places, each listed
+below: the capacity envelope at a grid tension next to one without first slip, a true-tension
+capacity grid with a sealed annulus, the sea-state batch damage of a cable with a
+`termination_scf`, and SWT with a compressive curve mean. Every validation row is unchanged.
+
 ### Added
 
 - `doc/model_selection.md`: for each armour friction model, contact model, batch start-up
@@ -89,6 +100,22 @@ All notable changes to CableXSec are recorded in this file. The format follows
 - A time-history CSV heading with extra spaces (`Effective   Tension`) is read for its quantity
   kind with the normalisation used to select the column, so it still contradicts a declared
   `tension_kind="true"`.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.3.1 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
+- Z-EI compares the measured slip slope on the plotted curvature axis of the test (thesis
+  Eq. 5.1 on the mid-span deflection) with EI_min, while its stick bound is converted to the
+  true curvature (factor 1.425). In the simulated arrangement an elastic section of stiffness
+  EI_min reads 0.70 EI_min on the plotted axis. The comparison is under review; the row stays
+  as registered.
+- `friction_model="auto"` switches model at a curvature-path out-of-plane ratio of 1e-3. On
+  the bundled cables the distributed damage is 0.59 to 1.00 times the direction-tied damage
+  on a planar path, so the damage steps by up to 41 % across the switch. Choose the model
+  explicitly in a controlled study.
 
 ## [0.3.1] - 2026-12-11
 
@@ -1754,6 +1781,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.2
 [0.3.1]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.1
 [0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0
 [0.2.4]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4

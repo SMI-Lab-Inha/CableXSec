@@ -343,7 +343,7 @@ from cablexsec.provenance import (
     WaveKinematicsWarning,
 )
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 from cablexsec.project import (  # noqa: E402
     PROJECT_FORMAT_VERSION,
