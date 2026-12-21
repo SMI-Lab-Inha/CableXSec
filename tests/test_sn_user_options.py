@@ -539,3 +539,37 @@ def test_sea_state_batch_passes_the_options(tmp_path):
         max(float(np.max(v)) for v in direct.D_bulk_per_fibre.values()), rel=1e-12
     )
     assert result.manifest["sections"][0]["mean_stress"] == "goodman"
+
+
+@pytest.mark.analytical_sanity
+@pytest.mark.parametrize("compiled", [False, True])
+def test_fully_compressive_cycle_stays_inactive_at_a_compressive_curve_mean(compiled):
+    # min -150, max -50 MPa: SWT and Walker give no damage (peak not positive);
+    # moving the zero amplitude to a curve tested at mean -50 MPa must keep it
+    # zero (the SWT root gave |mean| = 50 MPa, a range of 100 MPa).
+    for method, kw in (
+        ("swt", {}),
+        ("walker", {"walker_gamma": 0.5, "walker_source": "t"}),
+    ):
+        spec = MeanStressSpec(method=method, reference_mean_stress_Pa=-50.0 * MPA, **kw)
+        assert (
+            _eq(
+                method,
+                100.0 * MPA,
+                -100.0 * MPA,
+                reference_mean_stress_Pa=-50.0 * MPA,
+                **kw,
+            )
+            == 0.0
+        )
+        history = np.tile([-150.0 * MPA, -50.0 * MPA], 50)
+        damage = corrected_damage(
+            history,
+            get_sn_curve("saevik_2011_flat_steel"),
+            mean_stress=spec,
+            compiled=compiled,
+        )
+        assert damage == 0.0, method
+    # A live cycle at the same curve mean still maps above |mean|.
+    live = _eq("swt", 100.0 * MPA, 0.0, reference_mean_stress_Pa=-50.0 * MPA)
+    assert live > 100.0 * MPA

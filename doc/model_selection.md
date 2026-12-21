@@ -21,7 +21,7 @@ benchmark of a machine.
 | `"direction_tied"` | friction coefficient, contact pressures | every helical armour layer | pointwise Papailiou cap held at the bending direction | 0.07 s | the bending-hysteresis benchmarks ([benchmarks.md](benchmarks.md)) | under rotating curvature the cap turns with the bending direction: friction-stress ranges 0.86 to 0.94 of the distributed model, bulk damage 0.55 to 0.79 of it where friction governs (66 kV template inner armour) | planar or nearly planar curvature paths; the reference model of earlier releases |
 | `"distributed"` | as above, plus a stick modulus constant over the record (`section_states`) and one thermal state per call | layers whose interface is not rigid (`xi < 1`) | elastic–Coulomb friction field along the helix, capstan bound `mu abs(sin a)`, Yun interface stiffness | 0.8 s | the rotating-curvature comparison with the direction-tied law ([local_analysis_guide.md](local_analysis_guide.md), "Choosing the armour friction model") | refused for a rigid interface, a stick modulus that changes over the record, a rate-dependent friction law, and records whose curvature steps are large against the slip-onset curvature (contact pressure near zero) | non-planar curvature paths |
 | `"progressive"` | as direction-tied, plus `ProgressiveFriction` settings | as direction-tied | each wire split into parallel sub-elements whose caps average to the direction-tied cap (gap G8) | 0.25 s | the slip-stiffness study of gap G8 ([benchmarks.md](benchmarks.md)) | refused with a friction law and a termination correction together | studies of the slip-branch stiffness |
-| `"auto"` (default) | as distributed | every layer | direction-tied on a planar path (out-of-plane ratio at or below 1e-3), distributed otherwise where it applies, direction-tied with a `FrictionModelFallbackWarning` where it does not | that of the model chosen | as the model chosen | **a switch**: two records whose out-of-plane ratios lie either side of 1e-3 take different models, and their damages can differ by tens of per cent for a change of a fraction of a per cent in the minor curvature | screening; record the model of every layer from the provenance |
+| `"auto"` (default) | as distributed | every layer | direction-tied on a planar path (out-of-plane ratio at or below 1e-3), distributed otherwise where it applies, direction-tied with a `FrictionModelFallbackWarning` where it does not | that of the model chosen | as the model chosen | **a switch**: two records whose out-of-plane ratios lie either side of 1e-3 take different models, and their damages differ by the planar difference of the two models (distributed 0.59 to 1.00 of direction-tied on the bundled cables) for a change of a fraction of a per cent in the minor curvature; `FrictionModelProximityWarning` within a factor of ten of the switch | screening; record the model of every layer (`friction_model_per_layer`, also in the batch manifest) |
 
 Near the switch (`curvature_path_out_of_plane_ratio` within a factor of ten of
 1e-3), run both explicit models and report both, or choose one model for the
@@ -34,6 +34,22 @@ whole study.
 | `"bounded"` (default) | cable definition | every construction | the default contact chain of the published bending comparisons | 0.07 s | the bending benchmarks ([benchmarks.md](benchmarks.md)) | no coupled radial solution; manufacturing residual stress not included | fatigue screening and the published comparisons |
 | `"solved"` | cable definition; a manufacturing clamping state for friction-dependent results | concentric and three-core cables | coupled radial contact solution with the manufacturing residual wire stress ([radial_model.md](radial_model.md)) | about 2.5 s more | the radial-model gates ([radial_model.md](radial_model.md)) | a cable without a declared clamping state gives tension-induced contact only (`MissingClampingStateWarning`) | energised (thermal) analyses and studies of the clamping |
 | `"qp"` | cable definition | concentric cables only | KKT radial-compliance solver | not timed | cross-model studies | refuses non-concentric and three-core cables; can be singular on synthetic sections | controlled comparisons with the bounded chain |
+
+## Start-up removal in a sea-state batch (`lead_in`)
+
+| Option | Assumption | Known effect |
+| --- | --- | --- |
+| `"trim"` (default) | the friction state starts at the first retained sample | the friction state of the start-up is lost |
+| `"carry"` | the friction state runs from the start of the record; cycles count from `start_time_s` | needs no contact-life branch; the start-up itself must be physically meaningful |
+
+The two differ in damage where the start-up loads the friction state
+differently from the retained record. State the choice with the result.
+
+## Damage basis of a sea-state batch (`damage_basis`)
+
+`"bulk_with_termination"` (default) counts the stress ranges amplified by each
+layer's `termination_scf`; `"bulk"` leaves the factor out. Without a
+termination SCF the two are the same field.
 
 ## Thermal ladder
 

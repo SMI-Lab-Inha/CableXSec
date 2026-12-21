@@ -2096,10 +2096,60 @@ def _deep_merge_layers(
     return raw
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):  # type: ignore[misc]
+    """Safe loader that refuses a key given twice in one mapping.
+
+    PyYAML keeps the last of duplicate keys, so a property written twice
+    would be read silently with its second value. Keys a merge (``<<``)
+    brings in may be overridden, as YAML allows. The check runs on the
+    composed document, before construction: PyYAML flattens merges into
+    the anchored node itself, after which inherited keys would look
+    explicit.
+    """
+
+    def compose_document(self) -> Any:
+        node = super().compose_document()
+        _check_unique_keys(self, node)
+        return node
+
+
+def _check_unique_keys(loader: yaml.SafeLoader, root: Any) -> None:
+    """Refuse a mapping that writes one scalar key twice (merges excluded)."""
+    visited: set[int] = set()
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node is None or id(node) in visited:
+            continue
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            seen: set[Any] = set()
+            for key_node, value_node in node.value:
+                stack.append(value_node)
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    continue
+                stack.append(key_node)
+                if not isinstance(key_node, yaml.ScalarNode):
+                    continue
+                key = (key_node.tag, loader.construct_object(key_node))
+                if key in seen:
+                    raise yaml.constructor.ConstructorError(
+                        None,
+                        None,
+                        f"the key {key[1]!r} is given twice",
+                        key_node.start_mark,
+                    )
+                seen.add(key)
+        elif isinstance(node, yaml.SequenceNode):
+            stack.extend(node.value)
+
+
 def _read_yaml_mapping(path: Path) -> dict[str, Any]:
     """Parse a cable YAML file whose root is a mapping (empty file: ``{}``)."""
     try:
-        data = yaml.safe_load(path.read_bytes().decode("utf-8"))
+        data = yaml.load(  # noqa: S506 - a SafeLoader subclass
+            path.read_bytes().decode("utf-8"), Loader=_UniqueKeyLoader
+        )
     except UnicodeDecodeError:
         raise CableSchemaError(f"{path.name}: not a UTF-8 text file") from None
     except yaml.YAMLError as exc:

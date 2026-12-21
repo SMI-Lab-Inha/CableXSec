@@ -155,6 +155,10 @@ __all__ = [
 ]
 
 
+DamageBasis = Literal["bulk", "bulk_with_termination"]
+LeadIn = Literal["trim", "carry"]
+
+
 @dataclass(frozen=True)
 class SeaStateRun:
     """One CableDyn run and its probability of occurrence.
@@ -240,6 +244,10 @@ class SectionRequest:
     def __post_init__(self) -> None:
         if not self.name.strip() or "/" in self.name or "\\" in self.name:
             raise CableInputError("section names must be nonempty and contain no slash")
+        if not isinstance(self.fretting, bool):
+            raise CableInputError(
+                f"{self.name}: fretting must be True or False, not {self.fretting!r}"
+            )
         if not math.isfinite(self.arc_length_m) or self.arc_length_m < 0:
             raise CableInputError(f"{self.name}: arc_length_m must be finite and >= 0")
 
@@ -313,8 +321,36 @@ class SeaStateBatchOptions:
     #: (:func:`~cablexsec.io.global_provenance.check_wave_kinematics`).
     wave_grid_check: WaveGridCheck = "error"
     wave_grid_tolerance: float = DEFAULT_WAVE_GRID_TOLERANCE
+    #: Fixed-fibre damage field of the long-term sum, the per-run maxima and
+    #: the critical location
+    #: (:func:`~cablexsec.analysis.long_term.compute_long_term_fatigue`):
+    #: ``"bulk_with_termination"`` (default) counts the ranges amplified by
+    #: the layers' ``termination_scf`` (the bulk field where it is one),
+    #: ``"bulk"`` leaves the factor out.
+    damage_basis: DamageBasis = "bulk_with_termination"
+    #: Start-up removal: ``"trim"`` (default) starts the friction state at the
+    #: retained window, ``"carry"`` runs it from the start of the record and
+    #: counts cycles from ``start_time_s`` on
+    #: (``compute_fatigue(count_from_sample=...)``).
+    lead_in: LeadIn = "trim"
+    #: Keep every run's section histories in the result and write them to the
+    #: output folder (``<section>_<run>_history.npz``); ``False`` drops them
+    #: once a run is assessed, so memory does not grow with the record length
+    #: times the number of runs. The results do not depend on it.
+    keep_histories: bool = True
 
     def __post_init__(self) -> None:
+        for name in ("allow_property_mismatch", "twist_stress", "keep_histories"):
+            if not isinstance(getattr(self, name), bool):
+                raise CableInputError(
+                    f"{name} must be True or False, not {getattr(self, name)!r}"
+                )
+        if self.damage_basis not in ("bulk", "bulk_with_termination"):
+            raise CableInputError(
+                "damage_basis must be 'bulk' or 'bulk_with_termination'"
+            )
+        if self.lead_in not in ("trim", "carry"):
+            raise CableInputError("lead_in must be 'trim' or 'carry'")
         if (
             isinstance(self.workers, bool)
             or not isinstance(self.workers, int)
@@ -489,7 +525,79 @@ def _thermal_record(state: ThermalState | ThermalHistory | None) -> Any:
         },
         "T_ref_C": state.T_ref_C,
         "source": state.source,
+        # Inputs of the result; absent at their defaults, so that the digests
+        # of existing assessments stay.
+        **_thermal_settings(state),
     }
+
+
+def _thermal_settings(state: ThermalHistory) -> dict[str, Any]:
+    record: dict[str, Any] = {}
+    if not state.temperature_dependent_modulus:
+        record["temperature_dependent_modulus"] = False
+    if not state.thermal_expansion:
+        record["thermal_expansion"] = False
+    if state.modulus_transfer:
+        record["modulus_transfer"] = dict(state.modulus_transfer)
+    if state.polymer_relaxation_factor != 1.0:
+        record["polymer_relaxation_factor"] = state.polymer_relaxation_factor
+    return record
+
+
+def _curve_names(value: Any) -> set[str]:
+    """S-N curve names a cable definition refers to (``bulk_sn``, ...)."""
+    names: set[str] = set()
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            if key in ("bulk_sn", "fretting_sn") and isinstance(item, str) and item:
+                names.add(item)
+            else:
+                names |= _curve_names(item)
+    elif isinstance(value, list | tuple):
+        for item in value:
+            names |= _curve_names(item)
+    return names
+
+
+def _user_curve_records(
+    cable: CableData, sections: Sequence[SectionRequest]
+) -> dict[str, Any]:
+    """Definitions of the user-registered S-N curves the assessment uses.
+
+    A user curve is known by its name, which a process may register with
+    different parameters; its definition, not its name, is an input of the
+    result. Built-in curves are fixed by the package version.
+    """
+    from cablexsec.materials.sn_curves import (  # noqa: PLC0415
+        BUILT_IN_SN_CURVES,
+        SN_CURVES,
+    )
+
+    names = _curve_names(cable.model_dump(mode="json"))
+    for section in sections:
+        if section.sn_curves is not None:
+            names |= {str(v) for v in section.sn_curves.values()}
+    return {
+        name: _option_record(SN_CURVES[name])
+        for name in sorted(names)
+        if name in SN_CURVES and name not in BUILT_IN_SN_CURVES
+    }
+
+
+def _has_termination_scf(cable: CableData) -> bool:
+    """Whether a layer declares a termination SCF other than one."""
+
+    def walk(value: Any) -> bool:
+        if isinstance(value, Mapping):
+            scf = value.get("termination_scf")
+            if isinstance(scf, int | float) and scf != 1.0:
+                return True
+            return any(walk(item) for item in value.values())
+        if isinstance(value, list | tuple):
+            return any(walk(item) for item in value)
+        return False
+
+    return walk(cable.model_dump(mode="json"))
 
 
 def _option_record(value: Any) -> Any:
@@ -849,10 +957,23 @@ def _evaluate(task: _Task) -> dict[str, Any]:
     results: dict[str, Any] = {}
     histories: dict[str, CableDynSectionHistory] = {}
     for section in sections:
-        history = read.histories[section.name].window(run.start_time_s, run.end_time_s)
+        full = read.histories[section.name]
+        history = full.window(run.start_time_s, run.end_time_s)
         histories[section.name] = history
         kx, ky = history.strain_gradient()
         force = history.true_tension_N(task.external_area_m2)
+        # The record the friction state runs through: the retained window
+        # ("trim") or the record from its start ("carry"), counted from the
+        # first retained sample on.
+        state = history
+        count_from = 0
+        if opts.lead_in == "carry":
+            state = full.window(0.0, run.end_time_s)
+            count_from = int(state.time_s.size - history.time_s.size)
+        state_kx, state_ky = (kx, ky) if state is history else state.strain_gradient()
+        state_force = (
+            force if state is history else state.true_tension_N(task.external_area_m2)
+        )
         if np.any(force < 0):
             k = int(np.argmin(force))
             raise CableSchemaError(
@@ -861,10 +982,18 @@ def _evaluate(task: _Task) -> dict[str, Any]:
                 f"(tension basis {task.basis}); compute_fatigue needs a tensile "
                 "force history"
             )
+        if state is not history and np.any(state_force < 0):
+            k = int(np.argmin(state_force))
+            raise CableSchemaError(
+                f"run {run.name!r}, section {section.name!r}: material force "
+                f"{state_force[k]:.4g} N < 0 at t = {state.time_s[k]:g} s in the "
+                f"lead-in (lead_in='carry', tension basis {task.basis}); "
+                "compute_fatigue needs a tensile force history"
+            )
         twist = None
         if history.twist_rate_per_m is not None:
             if opts.twist_stress:
-                twist = history.twist_rate_per_m
+                twist = state.twist_rate_per_m
             else:
                 warnings.warn(
                     f"run {run.name!r}, section {section.name!r}: the history has "
@@ -881,9 +1010,9 @@ def _evaluate(task: _Task) -> dict[str, Any]:
             )
         fatigue: FatigueResult = compute_fatigue(
             task.cable,
-            kx,
-            ky,
-            tension_N=force,
+            state_kx,
+            state_ky,
+            tension_N=state_force,
             mu=opts.mu,
             contact_model=opts.contact_model,
             n_fibres=opts.n_fibres,
@@ -891,13 +1020,14 @@ def _evaluate(task: _Task) -> dict[str, Any]:
             wire_positions=opts.wire_positions,
             termination=section.termination,
             thermal=section.thermal,
-            time_s=history.time_s
+            time_s=state.time_s
             if isinstance(section.thermal, ThermalHistory)
             else None,
             sn_curves=section.sn_curves,
             mean_stress=section.mean_stress,
             scf=section.scf,
             twist_rate_per_m=twist,
+            count_from_sample=count_from,
         )
         fretting = None
         if section.fretting:
@@ -959,7 +1089,9 @@ def _evaluate(task: _Task) -> dict[str, Any]:
     return {
         "run": run.name,
         "results": results,
-        "histories": histories,
+        # Not sent back when the caller does not keep them: a worker's
+        # histories would otherwise cross the process boundary for nothing.
+        "histories": histories if task.options.keep_histories else {},
         "checks": dict(read.checks),
         "provenance": read.provenance,
         "files": [
@@ -1158,7 +1290,10 @@ def load_batch_spec(
     import cablexsec as cx  # noqa: PLC0415
 
     spec_path = Path(path)
-    data = json.loads(spec_path.read_text(encoding="utf-8"))
+    data = json.loads(
+        spec_path.read_text(encoding="utf-8"),
+        object_pairs_hook=lambda pairs: _unique_keys(pairs, spec_path.name),
+    )
     if not isinstance(data, dict):
         raise CableInputError(f"{spec_path.name}: the specification must be an object")
     _strict_keys(data, _SPEC_KEYS, spec_path.name)
@@ -1184,12 +1319,12 @@ def load_batch_spec(
                 name=record["name"],
                 out_root=resolve(record["out_root"]),
                 deck=resolve(record["deck"]),
-                probability=float(record["probability"]),
-                line_id=int(record.get("line_id", 1)),
-                start_time_s=float(record.get("start_time_s", 0.0)),
+                probability=_number(record, "probability", None, f"runs[{i}]"),
+                line_id=_integer(record, "line_id", 1, f"runs[{i}]"),
+                start_time_s=_number(record, "start_time_s", 0.0, f"runs[{i}]"),
                 end_time_s=None
                 if record.get("end_time_s") is None
-                else float(record["end_time_s"]),
+                else _number(record, "end_time_s", None, f"runs[{i}]"),
                 hang_off_rotation=record.get("hang_off_rotation"),
                 log=None if record.get("log") is None else resolve(record["log"]),
             )
@@ -1211,10 +1346,10 @@ def load_batch_spec(
         sections.append(
             SectionRequest(
                 name=record["name"],
-                arc_length_m=float(record["arc_length_m"]),
+                arc_length_m=_number(record, "arc_length_m", None, f"sections[{i}]"),
                 termination=termination,
                 thermal=None if thermal is None else ThermalState(**thermal),
-                fretting=bool(record.get("fretting", False)),
+                fretting=_boolean(record, "fretting", False, f"sections[{i}]"),
                 sn_curves=record.get("sn_curves"),
                 mean_stress=_mean_stress_entry(record.get("mean_stress")),
                 scf=_scf_entry(record.get("scf")),
@@ -1228,6 +1363,43 @@ def load_batch_spec(
     except TypeError as error:
         raise CableInputError(f"{spec_path.name}: options: {error}") from error
     return cable, runs, sections, options, cable_path
+
+
+def _unique_keys(pairs: list[tuple[str, Any]], where: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise CableInputError(f"{where}: the key {key!r} is given twice")
+        out[key] = value
+    return out
+
+
+def _number(record: Mapping[str, Any], key: str, default: Any, where: str) -> float:
+    """A JSON number, never a string or a boolean (no silent coercion)."""
+    if key not in record:
+        if default is None:
+            raise CableInputError(f"{where}: {key!r} is required")
+        return float(default)
+    value = record[key]
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise CableInputError(f"{where}: {key!r} must be a number, not {value!r}")
+    return float(value)
+
+
+def _integer(record: Mapping[str, Any], key: str, default: int, where: str) -> int:
+    """A JSON integer: ``1.9`` or ``"1"`` are refused, not truncated."""
+    value = record.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise CableInputError(f"{where}: {key!r} must be an integer, not {value!r}")
+    return value
+
+
+def _boolean(record: Mapping[str, Any], key: str, default: bool, where: str) -> bool:
+    """A JSON ``true``/``false``: the string ``"false"`` is refused."""
+    value = record.get(key, default)
+    if not isinstance(value, bool):
+        raise CableInputError(f"{where}: {key!r} must be true or false, not {value!r}")
+    return value
 
 
 def run_sea_state_batch(
@@ -1287,6 +1459,8 @@ def run_sea_state_batch(
     output = None if output_directory is None else Path(output_directory)
     if output is not None and output.exists():
         raise FileExistsError(f"{output} exists; choose a new output directory")
+    if output is not None:
+        _output_names([s.name for s in sections], list(names), capacity is not None)
     # The cable file is digested before any run is read, so a wrong path
     # fails at once rather than after every section is computed.
     cable_file = None
@@ -1332,7 +1506,9 @@ def run_sea_state_batch(
         for run in runs
     ]
     if opts.workers == 1 or len(tasks) == 1:
-        outcomes = [_evaluate(task) for task in tasks]
+        # As in a worker: the warnings are recorded for the manifest and
+        # issued again below.
+        outcomes = [_evaluate_in_worker(task) for task in tasks]
     else:
         saved = {name: os.environ.get(name) for name in _THREAD_VARIABLES}
         try:
@@ -1348,13 +1524,18 @@ def run_sea_state_batch(
                 else:
                     os.environ[name] = value
 
-    for outcome in outcomes:
+    warning_record: list[dict[str, str]] = []
+    for run, outcome in zip(runs, outcomes, strict=True):
         for category, message in outcome.pop("warnings", ()):
             warnings.warn(message, category, stacklevel=2)
+            entry = {"run": run.name, "category": category.__name__, "message": message}
+            if entry not in warning_record:
+                warning_record.append(entry)
 
     digest_cable = cable_digest(cable)
     option_record = asdict(opts)
     option_record.pop("workers")  # does not change results
+    option_record.pop("keep_histories")  # does not change results
     for name in (
         "curvature_check_rtol",
         "curvature_check_end_rtol",
@@ -1375,20 +1556,32 @@ def run_sea_state_batch(
     if not opts.twist_stress:
         # Absent when unset, so that the digests of existing assessments stay.
         option_record.pop("twist_stress")
+    if opts.lead_in == "trim":
+        # The behaviour of earlier releases: absent, so that the digests stay.
+        option_record.pop("lead_in")
+    if not _has_termination_scf(cable):
+        # Without a termination SCF the two damage fields are the same field.
+        option_record.pop("damage_basis")
+    user_curves = _user_curve_records(cable, sections)
+    windows = [[run.line_id, run.start_time_s, run.end_time_s] for run in runs]
+    default_windows = all(w == [1, 0.0, None] for w in windows)
     results: dict[str, SectionBatchResult] = {}
     histories: dict[str, dict[str, CableDynSectionHistory]] = {}
     for section in sections:
-        assessment = _sha256_bytes(
-            _canonical(
-                {
-                    "cable": digest_cable,
-                    "section": _section_record(section),
-                    "options": option_record,
-                    "tension_basis": basis,
-                    "external_diameter_m": diameter,
-                }
-            ).encode()
-        )
+        identity: dict[str, Any] = {
+            "cable": digest_cable,
+            "section": _section_record(section),
+            "options": option_record,
+            "tension_basis": basis,
+            "external_diameter_m": diameter,
+        }
+        # Present only when they differ from the defaults, so that the
+        # digests of existing assessments stay.
+        if user_curves:
+            identity["user_sn_curves"] = user_curves
+        if not default_windows:
+            identity["line_and_retained_s"] = windows
+        assessment = _sha256_bytes(_canonical(identity).encode())
         cases = []
         per_run: dict[str, dict[str, Any]] = {}
         fretting_total: dict[str, dict[str, FloatArray]] = {}
@@ -1404,17 +1597,28 @@ def run_sea_state_batch(
                     assessment_id=assessment,
                 )
             )
-            histories.setdefault(section.name, {})[run.name] = outcome["histories"][
-                section.name
-            ]
-            maximum = max(
-                float(np.max(values)) for values in fatigue.D_bulk_per_fibre.values()
+            if opts.keep_histories:
+                histories.setdefault(section.name, {})[run.name] = outcome["histories"][
+                    section.name
+                ]
+            damage_field = (
+                fatigue.D_bulk_per_fibre
+                if opts.damage_basis == "bulk"
+                else fatigue.D_bulk_with_termination_per_fibre
+            )
+            critical = max(
+                damage_field, key=lambda name: float(np.max(damage_field[name]))
             )
             per_run[run.name] = {
                 "probability": run.probability,
                 "duration_s": item["duration_s"],
-                "record_damage_max": maximum,
-                "critical_layer": fatigue.critical_layer,
+                "record_damage_max": float(np.max(damage_field[critical])),
+                "critical_layer": critical,
+                "damage_basis": opts.damage_basis,
+                # The model each layer was assessed with ("auto" included) and
+                # the planarity it was chosen on.
+                "friction_models": dict(fatigue.friction_model_per_layer),
+                "out_of_plane_ratio": fatigue.curvature_path_out_of_plane_ratio,
                 "statistics": item["statistics"],
             }
             if item["fretting"] is not None:
@@ -1429,6 +1633,7 @@ def run_sea_state_batch(
             cases,
             exposure_years=opts.exposure_years,
             design_fatigue_factor=opts.design_fatigue_factor,
+            damage_basis=opts.damage_basis,
         )
         life = (
             math.inf
@@ -1518,6 +1723,7 @@ def run_sea_state_batch(
                 "critical_layer": result.long_term.critical_layer,
                 "critical_wire_index": result.long_term.critical_wire_index,
                 "critical_fibre_deg": result.long_term.critical_fibre_deg,
+                "damage_basis": result.long_term.damage_basis,
                 "run_contributions_per_year": (
                     result.long_term.case_contributions_at_critical_per_year
                 ),
@@ -1536,6 +1742,11 @@ def run_sea_state_batch(
         }
     )
     manifest["notes"] = [] if note is None else [note]
+    # Every warning of the assessment (automatic model choices and fallbacks,
+    # omitted stresses, wave-grid findings), once per run and message, so the
+    # exported record keeps what the console showed.
+    manifest["warnings"] = warning_record
+    manifest["histories_written"] = bool(opts.keep_histories)
     if capacity is not None:
         manifest["capacity_check"] = {
             "envelope_source": capacity.envelope.source,
@@ -1554,6 +1765,13 @@ def run_sea_state_batch(
         "sections": manifest["sections"],
         "probabilities": [run.probability for run in runs],
     }
+    # Inputs of the result absent from the file digests; present only when
+    # they differ from the defaults, so that the digests of existing inputs
+    # stay.
+    if not default_windows:
+        digest_inputs["line_and_retained_s"] = windows
+    if user_curves:
+        digest_inputs["user_sn_curves"] = user_curves
     if any(run.hang_off_rotation is not None for run in runs):
         # It turns the material frame, so it is an input of the result; absent
         # when no run gives one, so that the digests of existing inputs stay.
@@ -1571,6 +1789,35 @@ def run_sea_state_batch(
     )
 
 
+def _output_names(
+    sections: Sequence[str], runs: Sequence[str], capacity: bool
+) -> list[str]:
+    """Every file name of an output set; refused if two would coincide.
+
+    Names join section and run with ``_``, so ``a`` + ``b_c`` and ``a_b`` +
+    ``c`` would write the same file.
+    """
+    out = ["manifest.json"]
+    for section in sections:
+        out.append(f"{section}_annual_damage.npz")
+        for run in runs:
+            out.append(f"{section}_{run}_history.npz")
+            if capacity:
+                out.append(f"{section}_{run}_utilisation.npz")
+    seen: set[str] = set()
+    clashes: set[str] = set()
+    for name in out:
+        if name in seen:
+            clashes.add(name)
+        seen.add(name)
+    if clashes:
+        raise CableInputError(
+            "section and run names give the same output file "
+            f"({', '.join(sorted(clashes))}); rename sections or runs"
+        )
+    return out
+
+
 def _write(
     output: Path,
     manifest: dict[str, Any],
@@ -1578,7 +1825,29 @@ def _write(
     histories: Mapping[str, Mapping[str, CableDynSectionHistory]],
     area: float,
 ) -> None:
-    output.mkdir(parents=True)
+    """Write the output set into a staging directory, then rename it.
+
+    The directory appears complete or not at all.
+    """
+    output.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=f".{output.name}.partial-", dir=output.parent))
+    try:
+        _write_files(stage, manifest, results, histories, area)
+        os.replace(stage, output)
+    except BaseException:
+        import shutil  # noqa: PLC0415
+
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+
+
+def _write_files(
+    output: Path,
+    manifest: dict[str, Any],
+    results: Mapping[str, SectionBatchResult],
+    histories: Mapping[str, Mapping[str, CableDynSectionHistory]],
+    area: float,
+) -> None:
     for name, result in results.items():
         arrays: dict[str, Any] = {"fibre_angles_deg": result.long_term.fibre_angles_deg}
         for layer, values in result.long_term.annual_damage_per_fibre.items():
@@ -1594,7 +1863,7 @@ def _write(
                 curvature_1_m=check.curvature_1_m,
                 mechanisms=np.array(check.mechanisms),
             )
-        for run_name, history in histories[name].items():
+        for run_name, history in histories.get(name, {}).items():
             columns = history.to_columns(area)
             np.savez_compressed(
                 output / f"{name}_{run_name}_history.npz",

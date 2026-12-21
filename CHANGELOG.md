@@ -10,9 +10,28 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ### Added
 
-- `doc/model_selection.md`: for each armour friction model, contact model and the thermal
-  ladder, the required inputs, scope, assumptions, measured cost, evidence, known failure modes
-  and intended use, with the advice to choose every model explicitly in a controlled study.
+- `doc/model_selection.md`: for each armour friction model, contact model, batch start-up
+  policy, batch damage basis and the thermal ladder, the required inputs, scope, assumptions,
+  measured cost, evidence, known failure modes and intended use, with the advice to choose every
+  model explicitly in a controlled study.
+- `SeaStateBatchOptions.damage_basis` (`"bulk_with_termination"`, default, or `"bulk"`)
+  selects the fixed-fibre damage field of the long-term sum, the life, the per-run maxima and
+  critical layers; the manifest records it per section and per run.
+- `SeaStateBatchOptions.lead_in` (`"trim"`, default and the behaviour of earlier releases, or
+  `"carry"`): with `"carry"` the armour friction state runs from the start of each record and
+  cycles are counted from `start_time_s` on (`compute_fatigue(count_from_sample=...)`).
+- `SeaStateBatchOptions.keep_histories` (default `True`): with `False` the section histories are
+  neither kept in the result nor written, so the memory of a batch does not grow with the record
+  length times the number of runs. The results and digests do not depend on it.
+- The batch manifest keeps every warning of the assessment (`"warnings"`: run, category,
+  message, once per run and message), so an exported batch carries what the console showed.
+- `FatigueResult.friction_model_per_layer` and `curvature_path_out_of_plane_ratio`: the armour
+  friction model each layer was assessed with (the choice of `"auto"` included) and the planarity
+  it was chosen on; the batch manifest records both per section and run.
+- `FrictionModelProximityWarning`: `friction_model="auto"` warns, and the provenance records it,
+  when the curvature path's out-of-plane ratio lies within a factor of ten of the planarity switch
+  (`1e-4` to `1e-2`, `PLANAR_SWITCH_PROXIMITY`). The two models differ even on a planar path, so
+  the damage steps at the switch.
 
 ### Changed
 
@@ -20,6 +39,19 @@ All notable changes to CableXSec are recorded in this file. The format follows
   report is current and registered FAIL rows remain, 4 when a row awaits review and 1 for a
   stale report, a crash or a bad argument. The CI step accepts 0 and 3 only; it passed on any
   status unless the stale-report message appeared, so a crash of the script could pass.
+- The sea-state batch counts the termination SCF of the layers (`termination_scf`) by default.
+  It summed the bulk field without it, so a `termination_scf` changed nothing in the batch
+  result, while the per-run summary could name a critical layer from another field. Cables
+  without a termination SCF give the same results and digests as before.
+- The batch identity (`inputs_sha256` and the per-section assessment digest) covers every input
+  of the result: each run's line and retained window, the definitions of user-registered S-N
+  curves (a name may be registered with other parameters) and the thermal settings of a
+  `ThermalHistory` (thermal expansion, temperature-dependent modulus, modulus transfer, polymer
+  relaxation). Each enters only when it differs from the default, so the digests of earlier
+  default assessments stay.
+- A batch output folder is written under a temporary name and renamed when complete; section
+  and run names that give the same output file (`a` + `b_c` and `a_b` + `c`) are refused before
+  any run is read.
 
 ### Fixed
 
@@ -45,6 +77,18 @@ All notable changes to CableXSec are recorded in this file. The format follows
 - README: the IEC 60287 ladder applies the SL-type filler geometric factor to armoured
   three-core cables, and as a single radial ladder it can read the conductor temperature low;
   the README called it conservative and said the geometric factor was left out.
+- SWT with a curve tested at a compressive mean (`reference_mean_stress_Pa < 0`): a cycle with
+  no positive peak, which SWT counts as no damage, was moved to the curve's mean with an
+  amplitude of `|mean|` (min -150, max -50 MPa at a curve mean of -50 MPa gave a 100 MPa
+  range). It stays inactive.
+- The JSON batch specification refuses values of the wrong type instead of coercing them
+  (`line_id: 1.9` read as 1, `"false"` read as true for `fretting`, `twist_stress` and
+  `allow_property_mismatch`) and a key given twice. `SeaStateBatchOptions` and `SectionRequest`
+  refuse non-boolean switches.
+- A cable YAML with a key given twice in one mapping is refused (the last value was kept).
+- A time-history CSV heading with extra spaces (`Effective   Tension`) is read for its quantity
+  kind with the normalisation used to select the column, so it still contradicts a declared
+  `tension_kind="true"`.
 
 ## [0.3.1] - 2026-12-11
 

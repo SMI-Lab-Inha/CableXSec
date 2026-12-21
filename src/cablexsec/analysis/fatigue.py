@@ -125,6 +125,7 @@ from cablexsec.mechanics.tendon_section import WireSection
 from cablexsec.mechanics.wire_stress import local_bending_fibre_stress
 from cablexsec.provenance import (
     FrictionModelFallbackWarning,
+    FrictionModelProximityWarning,
     Provenance,
     real_array,
 )
@@ -144,6 +145,10 @@ DistributedBound = Literal["signed", "uniform"]
 #: Out-of-plane ratio (:func:`curvature_path_out_of_plane_ratio`) at or below
 #: which ``friction_model="auto"`` treats a curvature path as planar.
 PLANAR_PATH_TOLERANCE = 1e-3
+#: ``friction_model="auto"`` warns (:class:`FrictionModelProximityWarning`)
+#: when the out-of-plane ratio lies within this factor of
+#: :data:`PLANAR_PATH_TOLERANCE`, either side.
+PLANAR_SWITCH_PROXIMITY = 10.0
 #: Smallest range about the mean, relative to the largest curvature, against
 #: which :func:`curvature_path_out_of_plane_ratio` judges a path. Six
 #: significant digits put each component within 5e-6 of the largest
@@ -354,6 +359,35 @@ def _resolve_friction_model(
             f"{substeps / samples:.3g} per sample, above the budget {budget:.3g}"
         )
     return "distributed", ""
+
+
+def _near_planar_switch(out_of_plane: float) -> bool:
+    """Whether ``"auto"`` decides within a factor of ten of its switch."""
+    return (
+        PLANAR_PATH_TOLERANCE / PLANAR_SWITCH_PROXIMITY
+        <= out_of_plane
+        <= PLANAR_PATH_TOLERANCE * PLANAR_SWITCH_PROXIMITY
+    )
+
+
+def _proximity_note(out_of_plane: float, chosen: str) -> str:
+    return (
+        f"friction_model='auto' chose {chosen} at a curvature path out-of-plane "
+        f"ratio {out_of_plane:.3g}, within a factor of "
+        f"{PLANAR_SWITCH_PROXIMITY:g} of its switch at {PLANAR_PATH_TOLERANCE:g} "
+        "(direction-tied at or below, distributed above): a small change of the "
+        "minor curvature can switch the model, and the two models differ even on "
+        "a planar path, so the damage steps there; choose the model explicitly "
+        "or report both"
+    )
+
+
+def _warn_auto_proximity(out_of_plane: float, chosen: str, stacklevel: int) -> None:
+    warnings.warn(
+        _proximity_note(out_of_plane, chosen),
+        FrictionModelProximityWarning,
+        stacklevel=stacklevel + 1,
+    )
 
 
 def _warn_auto_fallback(name: str, reason: str, stacklevel: int) -> None:
@@ -803,6 +837,11 @@ class FatigueResult:
     is wire ``wire_index[layer][i]``, at the azimuth ``wire_azimuth_deg``
     (``360 k / n_wires`` degrees). A layer absent from them was assessed at
     every wire.
+
+    ``friction_model_per_layer`` is the armour friction model each layer was
+    assessed with (the choice of ``friction_model="auto"`` included) and
+    ``curvature_path_out_of_plane_ratio`` the planarity measure it was chosen
+    on (:func:`curvature_path_out_of_plane_ratio`).
     """
 
     D_bulk_per_wire: dict[str, FloatArray]
@@ -830,6 +869,8 @@ class FatigueResult:
     )
     wire_index: dict[str, IntArray] = field(default_factory=dict)
     wire_azimuth_deg: dict[str, FloatArray] = field(default_factory=dict)
+    friction_model_per_layer: dict[str, str] = field(default_factory=dict)
+    curvature_path_out_of_plane_ratio: float = math.nan
 
 
 # --------------------------------------------------------------------------- #
@@ -1347,6 +1388,9 @@ def wire_stress_field(
         )
         if reason:
             _warn_auto_fallback(layer.name, reason, stacklevel=2)
+        ratio = curvature_path_out_of_plane_ratio(kx, ky)
+        if _near_planar_switch(ratio):
+            _warn_auto_proximity(ratio, str(friction_model), stacklevel=2)
     if (
         active_friction_law(friction_law) is not None
         and isinstance(termination, TerminationSpec)
@@ -2093,6 +2137,14 @@ def compute_fatigue(
     out_of_plane = curvature_path_out_of_plane_ratio(kx, ky)
     chosen_model: dict[str, str] = {}
     fallback_reason: dict[str, str] = {}
+    if friction_model == "auto" and _near_planar_switch(out_of_plane):
+        _warn_auto_proximity(
+            out_of_plane,
+            "the direction-tied model"
+            if out_of_plane <= PLANAR_PATH_TOLERANCE
+            else "the distributed model where it applies",
+            stacklevel=2,
+        )
     if count_from:
         for layer in layers:
             if (layer.swt_const is not None and layer.contact_p0_Pa > 0.0) or (
@@ -2523,6 +2575,8 @@ def compute_fatigue(
             for lyr in layers
             if (wires := selected[lyr.name]) is not None
         },
+        friction_model_per_layer=dict(chosen_model),
+        curvature_path_out_of_plane_ratio=out_of_plane,
     )
 
 
@@ -2708,6 +2762,13 @@ def _friction_model_provenance(
             "does not cover that case"
             for name, reason in fallback.items()
         )
+        if _near_planar_switch(out_of_plane):
+            limitations.append(
+                _proximity_note(
+                    out_of_plane,
+                    ", ".join(f"{n}: {m}" for n, m in chosen.items()),
+                )
+            )
     tied = [name for name in fallback if chosen[name] == "direction_tied"]
     if tied and not planar:
         limitations.append(
