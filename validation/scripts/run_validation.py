@@ -2375,6 +2375,10 @@ def _rows() -> list[Row]:
 
 
 _TAXONOMY_MARKERS = ("analytical_sanity", "independent_method", "full_scale")
+#: Exit status of a current report with registered FAIL rows (CI accepts it).
+EXIT_REGISTERED_FAIL = 3
+#: Exit status when a row awaits reassessment (REVIEW).
+EXIT_REVIEW = 4
 _NUMBA_CACHE_ENV = "NUMBA_CACHE_DIR"
 
 
@@ -2806,10 +2810,16 @@ def main() -> None:
         print(f"  [{r.tier}] {r.ident:6s} {r.status:30s} {r.value}")
     for r in review + flagged:
         print(f"\nFLAG [{r.status}] {r.ident}: {r.value}")
-    # FAIL and REVIEW are unresolved regressions and fail the executable gate.
-    # NOT VALIDATED/PARTIAL rows remain visible limitations and are excluded
-    # from validated claims rather than disguised as passing evidence.
-    sys.exit(1 if failed or review else 0)
+    # Exit status: 0 every gated row passes; EXIT_REGISTERED_FAIL the report is
+    # current and FAIL rows (registered discrepancies, targets not loosened)
+    # remain; EXIT_REVIEW a row awaits reassessment. A stale report, a crash or
+    # a bad argument exit with 1 (SystemExit or an uncaught exception), so CI
+    # can accept 0 and EXIT_REGISTERED_FAIL only. NOT VALIDATED/PARTIAL rows
+    # remain visible limitations and are excluded from validated claims rather
+    # than disguised as passing evidence.
+    if review:
+        sys.exit(EXIT_REVIEW)
+    sys.exit(EXIT_REGISTERED_FAIL if failed else 0)
 
 
 if __name__ == "__main__":

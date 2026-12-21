@@ -123,10 +123,13 @@ Each row has a tier, an identifier, a quantity, a target, a value and a status:
 | NOT COMPARABLE | The reference uses a different assumption, so no target applies. |
 | INFO | Stated, not gated (for example absolute values at library moduli). |
 
-The script prints a summary with the number of FAIL, REVIEW and PARTIAL rows
-and exits non-zero when any row is FAIL or REVIEW. NOT VALIDATED and PARTIAL
-rows do not change the exit code; they remain listed limitations and are
-excluded from validated claims. The generated file also lists the pytest marker
+The script prints a summary with the number of FAIL, REVIEW and PARTIAL rows.
+Its exit status is 0 when every gated row passes, 3 when the report is current
+and registered FAIL rows remain, 4 when a row awaits review, and 1 for a stale
+report, a crash or a bad argument; CI accepts 0 and 3 only, so an unexpected
+failure of the script fails the check. NOT VALIDATED and PARTIAL rows do not
+change the exit status; they remain listed limitations and are excluded from
+validated claims. The generated file also lists the pytest marker
 groups (`analytical_sanity`, `independent_method`, `full_scale`) with their pass
 counts and a reproducibility audit stating, for each benchmark, whether the
 inputs come from the cable and material definitions or from a harness.

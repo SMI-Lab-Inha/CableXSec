@@ -147,13 +147,24 @@ def _finite_1d(values: ArrayLike, name: str) -> FloatArray:
 
 
 def _interp_rows(
-    x: FloatArray, grid: FloatArray, rows: FloatArray, out_of_range: OutOfRange
+    x: FloatArray,
+    grid: FloatArray,
+    rows: FloatArray,
+    out_of_range: OutOfRange,
+    *,
+    hold_finite: bool = False,
 ) -> tuple[FloatArray, NDArray[np.bool_]]:
     """Linear interpolation of each row of ``rows`` over ``grid`` at ``x``.
 
-    Infinite entries stay infinite. Returns the values (rows, samples) and
-    the samples outside the grid.
+    Every tabulated grid value is recovered exactly at its grid tension.
+    An infinite entry is a curvature with no limit. Inside an interval with
+    one infinite end the value is infinite, or, with ``hold_finite`` (a
+    curvature limit compared directly with the curvature: first slip, an
+    imported capacity), the finite end holds: the lower limit
+    (conservative). Returns the values (rows, samples) and the samples
+    outside the grid.
     """
+    _check_out_of_range(out_of_range)
     outside = (x < grid[0]) | (x > grid[-1])
     if np.any(outside) and out_of_range == "raise":
         k = int(np.flatnonzero(outside)[0])
@@ -169,10 +180,34 @@ def _interp_rows(
     w = (xc - grid[index]) / (grid[index + 1] - grid[index])
     a = rows[:, index]
     b = rows[:, index + 1]
+    inf_a, inf_b = np.isinf(a), np.isinf(b)
     with np.errstate(invalid="ignore"):
         value = a + w * (b - a)
-    value = np.where(np.isinf(a) | np.isinf(b), np.inf, value)
+    value = np.where(inf_a | inf_b, np.inf, value)
+    if hold_finite:
+        value = np.where(inf_b & ~inf_a, a, value)
+        value = np.where(inf_a & ~inf_b, b, value)
+    # Exact recovery at the grid tensions (w = 0 or 1 within its interval).
+    value = np.where(w == 0.0, a, value)
+    value = np.where(w == 1.0, b, value)
     return np.asarray(value, dtype=np.float64), outside
+
+
+def _positive_finite(value: object) -> bool:
+    if isinstance(value, bool):
+        return False
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(number) and number > 0.0
+
+
+def _check_out_of_range(out_of_range: object) -> None:
+    if out_of_range not in ("raise", "clamp"):
+        raise CableInputError(
+            f"out_of_range must be 'raise' or 'clamp', not {out_of_range!r}"
+        )
 
 
 @dataclass(frozen=True)
@@ -374,7 +409,11 @@ class CapacityEnvelope:
         extrapolated = np.zeros(kappa.shape, dtype=np.bool_)
         if not self.has_levels:
             cap, _ = _interp_rows(
-                tension, grid, self.kappa_capacity_1_m[None, :], "clamp"
+                tension,
+                grid,
+                self.kappa_capacity_1_m[None, :],
+                "clamp",
+                hold_finite=True,
             )
             with np.errstate(divide="ignore", invalid="ignore"):
                 u_curv = np.where(
@@ -398,7 +437,11 @@ class CapacityEnvelope:
                 tension, grid, self.lateral_utilisation[None, :], "clamp"
             )
             slip, _ = _interp_rows(
-                tension, grid, self.first_slip_curvature_1_m[None, :], "clamp"
+                tension,
+                grid,
+                self.first_slip_curvature_1_m[None, :],
+                "clamp",
+                hold_finite=True,
             )
             u_lat = np.where(kappa >= slip[0], lateral[0], 0.0)
         u_comp = np.zeros_like(kappa)
@@ -429,7 +472,11 @@ class CapacityEnvelope:
         """Design curvature capacity at the given tensions (clamped) [1/m]."""
         tension = _finite_1d(tension_N, "tension_N")
         values, _ = _interp_rows(
-            tension, self.tension_N, self.kappa_capacity_1_m[None, :], "clamp"
+            tension,
+            self.tension_N,
+            self.kappa_capacity_1_m[None, :],
+            "clamp",
+            hold_finite=True,
         )
         return np.asarray(values[0], dtype=np.float64)
 
@@ -645,9 +692,11 @@ def build_capacity_envelope(
         ``level * eta <= 1``.
     tension_kind : {"effective", "true", "material"}
         The tension the grid refers to (default effective tension, as global
-        programs report it). In a flooded annulus it is the force on the
-        armour; with ``annulus="sealed"`` the true wall tension
-        ``T_e - p_ext A_o`` drives the armour (``p_ext_Pa``).
+        programs report it; ``"material"`` is the wall force, the same as
+        ``"true"``). A true grid is resolved once to effective tension,
+        ``T_e = T + p_ext A_o``. In a flooded annulus the effective tension
+        is the force on the armour; with ``annulus="sealed"`` the true wall
+        tension ``T_e - p_ext A_o`` drives the armour (``p_ext_Pa``).
     mu, annulus, p_ext_Pa, radial_model, sheath_hoop_strength_Pa, \
 sheath_strength_source
         Options of :func:`~cablexsec.analysis.compression.compression_screen`.
@@ -698,9 +747,12 @@ sheath_strength_source
         ARMOUR_UTILISATION_FACTORS,
         _check_options,
         _Options,
+        _outer_radius,
         _screen,
     )
 
+    if tension_kind not in ("effective", "true", "material"):
+        raise CableInputError("tension_kind must be effective, true or material")
     if basis not in CAPACITY_BASES:
         raise CableInputError("basis must be 'power_cable' or 'iso_13628_5'")
     iso = basis == "iso_13628_5"
@@ -779,8 +831,17 @@ sheath_strength_source
     radials = np.zeros(n_t)
     conductors = np.zeros(n_t)
     crushes = np.zeros(n_t)
+    # The screen takes effective tension and forms the armour drive itself
+    # (effective in a flooded annulus, T_e - p_ext A_o when sealed). A true or
+    # material (wall) tension grid is resolved to effective tension once here,
+    # so that the pressure thrust is never applied twice.
+    thrust = (
+        0.0
+        if tension_kind == "effective"
+        else float(p_ext_Pa) * math.pi * _outer_radius(cable) ** 2
+    )
     for i, t in enumerate(grid):
-        screen = _screen(cable, float(t), None, opts)
+        screen = _screen(cable, float(t) + thrust, None, opts)
         drive = screen.driving_tension_N
         drives[i] = drive
         usage, bracket = cap._wire_usage(
@@ -1211,6 +1272,11 @@ def check_capacity(
             f"the history gives {tension_kind} tension but the envelope grid "
             f"refers to {envelope.tension_kind} tension"
         )
+    _check_out_of_range(out_of_range)
+    if mbr_m is not None and not _positive_finite(mbr_m):
+        raise CableInputError("mbr_m must be finite and positive")
+    if extreme_duration_s is not None and not _positive_finite(extreme_duration_s):
+        raise CableInputError("extreme_duration_s must be finite and positive")
     time = _finite_1d(time_s, "time_s")
     if time.size < 2 or np.any(np.diff(time) <= 0):
         raise CableInputError("time_s must increase strictly with two samples or more")
@@ -1257,17 +1323,23 @@ def check_capacity(
             raise CableInputError("blocks must be an integer of at least 2")
         edges = np.linspace(time[0], time[-1], blocks + 1)
         index = np.clip(np.searchsorted(edges, time, side="right") - 1, 0, blocks - 1)
-        maxima = np.array(
-            [
-                np.max(utilisation[index == b])
-                for b in range(blocks)
-                if np.any(index == b)
-            ]
-        )
+        populated = np.bincount(index, minlength=blocks)
+        if np.any(populated < 2):
+            raise CableInputError(
+                f"every block needs two samples or more: {blocks} blocks over "
+                f"{time.size} samples leave {int(np.count_nonzero(populated < 2))} "
+                "blocks short; use fewer blocks"
+            )
+        maxima = np.array([np.max(utilisation[index == b]) for b in range(blocks)])
         block_duration = (time[-1] - time[0]) / blocks
         target = (
             time[-1] - time[0] if extreme_duration_s is None else extreme_duration_s
         )
+        if target < block_duration * (1.0 - 1e-12):
+            raise CableInputError(
+                f"extreme_duration_s ({target:.6g} s) is shorter than one block "
+                f"({block_duration:.6g} s)"
+            )
         block_fit = gumbel_fit(
             maxima, fractile=fractile, duration_ratio=max(1.0, target / block_duration)
         )

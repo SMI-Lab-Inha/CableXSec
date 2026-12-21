@@ -434,6 +434,13 @@ result.sections["sag"].long_term.annual_damage, result.sections["sag"].life_year
 
 - Each run is read once for all sections; the retained window drops the
   transient (the frame is still transported from `t = 0`).
+- Lead-in (`lead_in`): with `"trim"` (default, the behaviour of earlier
+  releases) the armour friction state starts at the first retained sample;
+  with `"carry"` it runs through the record from `t = 0` and cycles are
+  counted from `start_time_s` on (`compute_fatigue(count_from_sample=...)`).
+  The choice moves the damage where the start-up loads the friction state
+  differently from the retained record, so state it with the result; `"carry"` is not available with a contact-life
+  branch.
 - `compute_fatigue` runs per section with the material-force history, so the
   armour contact pressure follows the tension history; nothing is frozen at
   zero tension. `tension_basis="auto"` takes the effective tension for a
@@ -462,7 +469,12 @@ result.sections["sag"].long_term.annual_damage, result.sections["sag"].life_year
 - Annual damage: `compute_long_term_fatigue` at every fixed fibre,
   `Σ p_i s_year D_i / T_i`, before the maximum is taken; life
   `1/(DFF·D_year)`. Probabilities must sum to one (divide a condition's
-  probability among its seeds).
+  probability among its seeds). `damage_basis` selects the fixed-fibre
+  field: `"bulk_with_termination"` (default) counts the ranges amplified by
+  the layers' `termination_scf` (the bulk field where it is one), `"bulk"`
+  leaves the factor out. The long-term sum, the life, the per-run maxima and
+  critical layers of the manifest all use the selected field, and the
+  manifest records it.
 - Before reading, the deck `EA` at each section is compared with the
   section's `EA_fixed` and the deck `EI` with the section's full-slip to
   no-slip range (`property_rtol`, default 5%). On a 14-column LINE TYPES row
@@ -499,12 +511,23 @@ result.sections["sag"].long_term.annual_damage, result.sections["sag"].life_year
 - Output folder (must not exist): `manifest.json` (SHA-256 of every CableDyn
   file and deck, the cable definition and YAML file, options, property check,
   reader checks per run, the provenance of every run, results, and
-  `inputs_sha256` over the inputs of the results);
+  `inputs_sha256` over the inputs of the results: the file digests, the
+  cable, options and sections, the probabilities, and, when they are not
+  the defaults, each run's line and retained window, the definitions of the
+  user-registered S–N curves and the thermal settings of a `ThermalHistory`);
   `<section>_annual_damage.npz` (per layer, wire and fibre);
   `<section>_<run>_history.npz` (columns as the `local_response`
   histories of local recovery: `time_s`, `effective_tension_N`, `true_tension_N`,
   `strain_gradient_x/y_1_m`, plus rotation components, norm, pressure,
-  elevation, torque, twist).
+  elevation, torque, twist; not written with `keep_histories=False`, which
+  also leaves them out of the result to bound the memory of a long batch).
+  The manifest's `"warnings"` lists every warning of the assessment (run,
+  category, message), once per run and message, and each run's record gives
+  the friction model of every layer and the out-of-plane ratio it was chosen
+  on (`friction_models`, `out_of_plane_ratio`). Section and run names that would give the same
+  file name (`a` + `b_c` and `a_b` + `c`) are refused before any run is
+  read, and the folder is written under a temporary name and renamed when
+  complete, so it is never left half written.
 
 The command line takes the same inputs as JSON:
 

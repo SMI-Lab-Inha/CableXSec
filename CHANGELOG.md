@@ -8,6 +8,115 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-22
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This is a
+correctness release from an external review. Results change in four places, each listed
+below: the capacity envelope at a grid tension next to one without first slip, a true-tension
+capacity grid with a sealed annulus, the sea-state batch damage of a cable with a
+`termination_scf`, and SWT with a compressive curve mean. Every validation row is unchanged.
+
+### Added
+
+- `doc/model_selection.md`: for each armour friction model, contact model, batch start-up
+  policy, batch damage basis and the thermal ladder, the required inputs, scope, assumptions,
+  measured cost, evidence, known failure modes and intended use, with the advice to choose every
+  model explicitly in a controlled study.
+- `SeaStateBatchOptions.damage_basis` (`"bulk_with_termination"`, default, or `"bulk"`)
+  selects the fixed-fibre damage field of the long-term sum, the life, the per-run maxima and
+  critical layers; the manifest records it per section and per run.
+- `SeaStateBatchOptions.lead_in` (`"trim"`, default and the behaviour of earlier releases, or
+  `"carry"`): with `"carry"` the armour friction state runs from the start of each record and
+  cycles are counted from `start_time_s` on (`compute_fatigue(count_from_sample=...)`).
+- `SeaStateBatchOptions.keep_histories` (default `True`): with `False` the section histories are
+  neither kept in the result nor written, so the memory of a batch does not grow with the record
+  length times the number of runs. The results and digests do not depend on it.
+- The batch manifest keeps every warning of the assessment (`"warnings"`: run, category,
+  message, once per run and message), so an exported batch carries what the console showed.
+- `FatigueResult.friction_model_per_layer` and `curvature_path_out_of_plane_ratio`: the armour
+  friction model each layer was assessed with (the choice of `"auto"` included) and the planarity
+  it was chosen on; the batch manifest records both per section and run.
+- `FrictionModelProximityWarning`: `friction_model="auto"` warns, and the provenance records it,
+  when the curvature path's out-of-plane ratio lies within a factor of ten of the planarity switch
+  (`1e-4` to `1e-2`, `PLANAR_SWITCH_PROXIMITY`). The two models differ even on a planar path, so
+  the damage steps at the switch.
+
+### Changed
+
+- `validation/scripts/run_validation.py` exits with 0 when every gated row passes, 3 when the
+  report is current and registered FAIL rows remain, 4 when a row awaits review and 1 for a
+  stale report, a crash or a bad argument. The CI step accepts 0 and 3 only; it passed on any
+  status unless the stale-report message appeared, so a crash of the script could pass.
+- The sea-state batch counts the termination SCF of the layers (`termination_scf`) by default.
+  It summed the bulk field without it, so a `termination_scf` changed nothing in the batch
+  result, while the per-run summary could name a critical layer from another field. Cables
+  without a termination SCF give the same results and digests as before.
+- The batch identity (`inputs_sha256` and the per-section assessment digest) covers every input
+  of the result: each run's line and retained window, the definitions of user-registered S-N
+  curves (a name may be registered with other parameters) and the thermal settings of a
+  `ThermalHistory` (thermal expansion, temperature-dependent modulus, modulus transfer, polymer
+  relaxation). Each enters only when it differs from the default, so the digests of earlier
+  default assessments stay.
+- A batch output folder is written under a temporary name and renamed when complete; section
+  and run names that give the same output file (`a` + `b_c` and `a_b` + `c`) are refused before
+  any run is read.
+
+### Fixed
+
+- Capacity envelope: a tabulated grid tension now recovers its own values exactly. A
+  compression grid point next to a tension point without first slip (infinite) lost its
+  lateral-buckling slip curvature, so the utilisation there depended on the grid: on the 33 kV
+  three-core cable at -200 kN and 3.7e-4 1/m it read 0.43 (component limits) with the grid
+  -600, -200, 0 kN and 2.01 (lateral buckling) with -100 kN added. Inside an interval with one
+  infinite end, the first-slip curvature and an imported curvature capacity now hold the finite
+  end (the lower limit) instead of becoming infinite; the level curves keep their previous
+  interpolation.
+- Capacity envelope: a grid of true or material (wall) tension is resolved to effective
+  tension once, `T_e = T + p_ext A_o`, before the compression screen forms the armour drive.
+  With `annulus="sealed"` the pressure thrust was subtracted from a true-tension grid a second
+  time: at 5 MPa the same load read 1.061 as effective and 0.921 as true tension; both now read
+  1.061. `"material"` is documented as the wall force, the same as `"true"`, and an unknown
+  `tension_kind` is refused when the envelope is built.
+- `check_capacity` refuses an unknown `out_of_range`, a non-finite or non-positive `mbr_m`, a
+  non-finite or non-positive `extreme_duration_s` or one shorter than a block, and block
+  maxima whose blocks hold fewer than two samples each (empty blocks were dropped while the
+  requested block count still set the duration ratio). `CapacityEnvelope.utilisation` refuses an
+  unknown `out_of_range` too.
+- README: the IEC 60287 ladder applies the SL-type filler geometric factor to armoured
+  three-core cables, and as a single radial ladder it can read the conductor temperature low;
+  the README called it conservative and said the geometric factor was left out.
+- SWT with a curve tested at a compressive mean (`reference_mean_stress_Pa < 0`): a cycle with
+  no positive peak, which SWT counts as no damage, was moved to the curve's mean with an
+  amplitude of `|mean|` (min -150, max -50 MPa at a curve mean of -50 MPa gave a 100 MPa
+  range). It stays inactive.
+- The JSON batch specification refuses values of the wrong type instead of coercing them
+  (`line_id: 1.9` read as 1, `"false"` read as true for `fretting`, `twist_stress` and
+  `allow_property_mismatch`) and a key given twice. `SeaStateBatchOptions` and `SectionRequest`
+  refuse non-boolean switches.
+- A cable YAML with a key given twice in one mapping is refused (the last value was kept).
+- A time-history CSV heading with extra spaces (`Effective   Tension`) is read for its quantity
+  kind with the normalisation used to select the column, so it still contradicts a declared
+  `tension_kind="true"`.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.3.1 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 73 rows: 50 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
+- Z-EI compares the measured slip slope on the plotted curvature axis of the test (thesis
+  Eq. 5.1 on the mid-span deflection) with EI_min, while its stick bound is converted to the
+  true curvature (factor 1.425). In the simulated arrangement an elastic section of stiffness
+  EI_min reads 0.70 EI_min on the plotted axis. The comparison is under review; the row stays
+  as registered.
+- `friction_model="auto"` switches model at a curvature-path out-of-plane ratio of 1e-3. On
+  the bundled cables the distributed damage is 0.59 to 1.00 times the direction-tied damage
+  on a planar path, so the damage steps by up to 41 % across the switch. Choose the model
+  explicitly in a controlled study.
+
 ## [0.3.1] - 2026-12-11
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for
@@ -1672,6 +1781,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.2
 [0.3.1]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.1
 [0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0
 [0.2.4]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.2.4
