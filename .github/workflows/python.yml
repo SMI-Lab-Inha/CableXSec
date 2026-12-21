@@ -143,8 +143,10 @@ jobs:
       - name: Install the package and test dependencies
         run: python -m pip install --upgrade pip ".[dev,contact]"
       - name: The committed validation report is current
-        # The script exits non-zero while registered benchmark rows fail; the step
-        # fails only if the committed report differs from the live calculation.
+        # Exit status 0: every gated row passes; 3: the report is current and only
+        # registered FAIL rows remain (targets are not loosened). Anything else
+        # fails the step: 1 for a stale report, a crash, an import error or a bad
+        # argument, 4 for a row awaiting review.
         # --jobs=auto evaluates the independent row groups and the taxonomy groups
         # concurrently; the rows and the report are those of the serial run.
         shell: bash
@@ -152,8 +154,12 @@ jobs:
           set +e
           python validation/scripts/run_validation.py --check --jobs=auto 2>&1 | tee validation-check.txt
           status=${PIPESTATUS[0]}
-          if grep -q "validation artefacts are stale" validation-check.txt; then exit 1; fi
-          echo "run_validation exit status ${status} (registered FAIL rows are expected)"
+          echo "run_validation exit status ${status}"
+          case "${status}" in
+            0) echo "every gated row passes" ;;
+            3) echo "report current; registered FAIL rows remain" ;;
+            *) exit 1 ;;
+          esac
 
   coverage:
     # The required check. The coverage run and the validation report check run side by

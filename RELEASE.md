@@ -48,8 +48,8 @@ python validation/scripts/run_validation.py --check
 ```
 
 Every test must pass. `run_validation.py --check` must report the committed
-`validation/validation_report.md` as current; its exit status reflects the registered
-failed rows and is recorded, not hidden. Confirm that
+`validation/validation_report.md` as current and exit with status 0 or 3 (3: registered
+FAIL rows remain); any other status is a failure. The status is recorded, not hidden. Confirm that
 [VALIDATION.md](VALIDATION.md) matches the report at the release commit.
 
 ## 3. Build and check the distributions
