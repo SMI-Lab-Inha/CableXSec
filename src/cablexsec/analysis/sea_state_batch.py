@@ -1619,6 +1619,17 @@ def run_sea_state_batch(
                 # the planarity it was chosen on.
                 "friction_models": dict(fatigue.friction_model_per_layer),
                 "out_of_plane_ratio": fatigue.curvature_path_out_of_plane_ratio,
+                # Near the switch of "auto": the other model's largest damage
+                # over the chosen model's (null when the chosen damage is zero).
+                "friction_model_comparison": {
+                    layer: {
+                        "model": c.model,
+                        "damage_ratio": c.damage_ratio
+                        if math.isfinite(c.damage_ratio)
+                        else None,
+                    }
+                    for layer, c in fatigue.friction_model_comparison.items()
+                },
                 "statistics": item["statistics"],
             }
             if item["fretting"] is not None:

@@ -82,6 +82,7 @@ from cablexsec.analysis.fatigue import (
     FatigueLayer,
     FatigueResult,
     FrictionModel,
+    FrictionModelComparison,
     RainflowCounter,
     WirePositions,
     rainflow_cycles,
@@ -307,6 +308,7 @@ __all__ = [
     "BirdcageDetail",
     "birdcage_buckling_detail",
     "FatigueResult",
+    "FrictionModelComparison",
     "FatigueLayer",
     "TerminationSpec",
     "ElectricalLifeResult",
@@ -2291,7 +2293,12 @@ def compute_fatigue(
         it applies: the direction-tied cap turns with the bending direction
         and under rotating curvature gives friction-stress ranges below those
         of the distributed model. The model of every layer is recorded in
-        ``provenance``. The default was ``"direction_tied"`` up to 0.2.x; the
+        ``provenance``. Within a factor of ten of the planarity switch
+        (``PLANAR_SWITCH_PROXIMITY``) both applicable models are evaluated:
+        ``FrictionModelProximityWarning`` and the provenance quote the damage
+        of the other model, and ``FatigueResult.friction_model_comparison``
+        records it per layer; the damage fields are the chosen model's. The
+        default was ``"direction_tied"`` up to 0.2.x; the
         two give the same result on a planar path, bit for bit. See
         :func:`cablexsec.analysis.fatigue.compute_fatigue`.
     distributed_nodes_per_pitch : int, dict[str, int] or None, optional
