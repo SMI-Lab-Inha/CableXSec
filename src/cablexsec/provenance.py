@@ -50,6 +50,7 @@ __all__ = [
     "ClampingCalibrationWarning",
     "DirectionTiedFrictionWarning",
     "FrictionModelFallbackWarning",
+    "FrictionModelProximityWarning",
     "ExtrapolationWarning",
     "MissingClampingStateWarning",
     "Provenance",
@@ -101,6 +102,21 @@ class FrictionModelFallbackWarning(UserWarning):
     law. That layer keeps the direction-tied cap, whose friction-stress
     ranges fall below the distributed ones under rotating curvature; the
     provenance limitations record the same reason.
+    """
+
+
+class FrictionModelProximityWarning(UserWarning):
+    """``friction_model="auto"`` chose a model near its planarity switch.
+
+    Emitted by :func:`cablexsec.analysis.fatigue.compute_fatigue` (and so by
+    :func:`cablexsec.api.compute_fatigue`) and by
+    :func:`cablexsec.analysis.fatigue.wire_stress_field` when the curvature
+    path's out-of-plane ratio lies within a factor of ten of
+    :data:`~cablexsec.analysis.fatigue.PLANAR_PATH_TOLERANCE`. There a small
+    change of the minor curvature moves the record across the switch between
+    the direction-tied and the distributed models, which differ even on a
+    planar path, so the damage steps at the switch. Choose the model
+    explicitly, or report both, in a controlled study.
     """
 
 

@@ -197,7 +197,10 @@ def _named_quantity_kind(
     """Retain recognised native meanings; never silently relabel a quantity."""
     if explicit is not None and explicit not in allowed:
         raise CableSchemaError(f"invalid quantity kind {explicit!r}")
-    found = {kind for name, kind in names.items() if name in header.casefold()}
+    # The normalisation of column selection (case, runs of white space), so
+    # that a heading the selector finds is also the heading whose kind is read.
+    heading = _normalise(header)
+    found = {kind for name, kind in names.items() if name in heading}
     if len(found) > 1:
         raise CableSchemaError(f"ambiguous quantity heading {header!r}")
     inferred = next(iter(found), "unspecified")

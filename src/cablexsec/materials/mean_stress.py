@@ -287,8 +287,15 @@ def _amplitude_at_reference(
                 raise CableInputError("the curve's mean stress reaches the strength")
             return sigma_ar * factor
         if method == "swt":
+            # An inactive cycle (sigma_ar = 0: peak or amplitude not positive)
+            # stays inactive: the root below would give |mean_c| for it when
+            # the curve's mean is compressive.
             return np.asarray(
-                0.5 * (-mean_c + np.sqrt(mean_c**2 + 4.0 * sigma_ar**2)),
+                np.where(
+                    sigma_ar > 0.0,
+                    0.5 * (-mean_c + np.sqrt(mean_c**2 + 4.0 * sigma_ar**2)),
+                    0.0,
+                ),
                 dtype=np.float64,
             )
         return _walker_at_mean(sigma_ar, mean_c, float(spec.walker_gamma or 1.0))

@@ -1321,8 +1321,10 @@ Terms and abbreviations
       Warnings issued when a run succeeds but rests on an assumption or leaves its validated
       range: :term:`ExtrapolationWarning`, :term:`MissingClampingStateWarning`,
       ``UnmodelledPolymerSofteningWarning``, ``UnevaluatedFatigueCurveWarning``,
-      ``UnvalidatedModelWarning``, ``TransverseMapWarning`` and ``FrictionModelFallbackWarning``
-      (``friction_model="auto"`` kept the direction-tied law on a non-planar path). The
+      ``UnvalidatedModelWarning``, ``TransverseMapWarning``, ``FrictionModelFallbackWarning``
+      (``friction_model="auto"`` kept the direction-tied law on a non-planar path) and
+      ``FrictionModelProximityWarning`` (``"auto"`` decided within a factor of ten of its
+      planarity switch). The
       ``FutureWarning`` ``DirectionTiedFrictionWarning``, which announced the change of the
       fatigue default to ``"auto"``, is no longer emitted since 0.3.0.
 

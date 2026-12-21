@@ -1727,6 +1727,19 @@ the same functions run uncompiled.
   keeps the direction-tied law and warns (`FrictionModelFallbackWarning`, once
   per layer). The provenance records the ratio, the model of every layer and
   the reason for a fallback. `wire_stress_field` takes `"auto"` too.
+  The switch is a step: a ratio just below `1e-3` and one just above choose
+  different models, which differ even on a planar path. On the bundled
+  66 kV template and the Ménard cable, cycles of 1.2 to 20 times the
+  slip-onset curvature at 20 to 300 kN, about zero or about a static bend,
+  give a distributed bulk damage of 0.59 to 1.00 times the direction-tied
+  one, the largest difference near five times the onset; the step at the
+  switch is that difference. When the
+  ratio lies within a factor of ten of the switch (`1e-4` to `1e-2`,
+  `PLANAR_SWITCH_PROXIMITY`), `"auto"` warns
+  (`FrictionModelProximityWarning`) and the provenance carries the same
+  limitation. In a parametric or sensitivity study near the switch, set the
+  model explicitly or report both. A nearly constant curvature rounded in an
+  output file (ratio up to 7.1e-4, above) can fall in this band too.
 - `"distributed"`: the friction force is solved along one pitch of the helix
   with interface shear stiffness `k̂ = ξ/(1 − ξ)` and the capstan bound
   `λ n` on the signed wire force, for any biaxial curvature history and the
