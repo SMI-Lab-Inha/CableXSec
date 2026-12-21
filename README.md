@@ -37,9 +37,11 @@ current release is `v0.3.1`; interfaces are versioned and may change before `1.0
   screen, sheath and tape strains.
 - **Contact and fretting.** Hertz contact with subsurface stress tensors, Mindlin partial slip,
   fretting regime maps, wear and SWT critical-plane recovery.
-- **Thermal response.** An IEC 60287 thermal ladder for the conductor temperature (for
-  three-core cables without the geometric factor and the sheath eddy loss, which makes it
-  conservative), a transient thermal network,
+- **Thermal response.** An IEC 60287 thermal ladder for the conductor temperature (for an
+  armoured three-core SL-type cable with the filler geometric factor of IEC 60287-2-1 4.1.4.2;
+  the sheath eddy loss and the armour loss are added by the caller). As a single radial ladder
+  it can read the conductor temperature of a three-core cable several degrees low against 2-D
+  finite elements; it is not conservative by construction. A transient thermal network,
   frictional heating, and the thermal change of the armour clamping.
 - **Fatigue and limit states.** Rainflow counting and Miner damage per wire and fibre; long-term
   damage over a scatter of sea states; termination-adjusted fatigue; armour compression,

@@ -8,6 +8,19 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `doc/model_selection.md`: for each armour friction model, contact model and the thermal
+  ladder, the required inputs, scope, assumptions, measured cost, evidence, known failure modes
+  and intended use, with the advice to choose every model explicitly in a controlled study.
+
+### Changed
+
+- `validation/scripts/run_validation.py` exits with 0 when every gated row passes, 3 when the
+  report is current and registered FAIL rows remain, 4 when a row awaits review and 1 for a
+  stale report, a crash or a bad argument. The CI step accepts 0 and 3 only; it passed on any
+  status unless the stale-report message appeared, so a crash of the script could pass.
+
 ### Fixed
 
 - Capacity envelope: a tabulated grid tension now recovers its own values exactly. A
@@ -29,6 +42,9 @@ All notable changes to CableXSec are recorded in this file. The format follows
   maxima whose blocks hold fewer than two samples each (empty blocks were dropped while the
   requested block count still set the duration ratio). `CapacityEnvelope.utilisation` refuses an
   unknown `out_of_range` too.
+- README: the IEC 60287 ladder applies the SL-type filler geometric factor to armoured
+  three-core cables, and as a single radial ladder it can read the conductor temperature low;
+  the README called it conservative and said the geometric factor was left out.
 
 ## [0.3.1] - 2026-12-11
 

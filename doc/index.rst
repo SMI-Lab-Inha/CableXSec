@@ -119,6 +119,7 @@ If CableXSec contributes to published work, cite the software release as describ
    :caption: Guides
 
    howto
+   model_selection
    local_analysis_guide
    global_local_guide
    project_guide
