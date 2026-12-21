@@ -144,6 +144,7 @@ If CableXSec contributes to published work, cite the software release as describ
    validation
    benchmarks
    validation_policy
+   verification
 
 .. toctree::
    :hidden:

@@ -18,8 +18,9 @@ registered. The current register of comparisons is in
 **Verification** asks whether the equations are solved correctly. It uses
 closed-form solutions, invariants, conservation laws, limiting cases,
 convergence studies, solver optimality conditions and agreement between two
-independent code paths of CableXSec. Verification says nothing about whether
-the equations describe a real cable.
+independent code paths of CableXSec. The metamorphic relations and the sampling
+convergence are listed in [verification.md](verification.md). Verification says
+nothing about whether the equations describe a real cable.
 
 **Validation** asks whether the model describes a physical cable. It requires a
 comparison with measured data for a stated construction, loading path and output

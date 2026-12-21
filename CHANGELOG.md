@@ -8,6 +8,27 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Metamorphic relations (`tests/test_metamorphic.py`, listed in `doc/verification.md`):
+  rotation of the curvature path by whole wire pitches, true against effective tension of a
+  capacity grid, refinement of a capacity grid, curvature scaling without friction, layers at
+  the stress-free temperature, a sea state split into weighted copies, selected wires against
+  the full evaluation and samples inserted on a planar constant-tension path. The inputs are
+  drawn by Hypothesis (a new `dev` dependency) with a derandomised profile;
+  `HYPOTHESIS_PROFILE=explore` draws 500 random examples per relation. Every relation also
+  passed that profile.
+- Convergence records (`tests/test_convergence_records.py`): sample spacing of a biaxial or
+  varying-tension record, fibres around each wire and distributed helix nodes.
+
+### Documentation
+
+- `doc/verification.md`: the relations with their tests and tolerances, the substep
+  discretisation of the distributed model, and the sampling convergence. On the bundled
+  cables, a record with 35 and 50 samples per cycle gave a governing damage 0.4 % to 7.2 %
+  below that of the record refined 64 times; refined 8 times, it was within 1 %. The local
+  analysis guide (Section 4.3) states the sample-spacing dependence.
+
 ## [0.3.2] - 2026-12-22
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for

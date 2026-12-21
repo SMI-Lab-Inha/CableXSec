@@ -8,6 +8,11 @@ two processes that compile the same kernel for different signatures at the same
 time can overwrite each other's entries. The directory is a subdirectory of
 ``NUMBA_CACHE_DIR`` when that is set, else of the temporary directory, and is
 removed at the end of the run. A serial run keeps numba's own location.
+
+The property-based tests draw their examples with Hypothesis. The default profile
+``ci`` is derandomised and keeps no example database, so every run checks the same
+examples; ``HYPOTHESIS_PROFILE=explore`` draws random examples, 500 per relation
+of ``test_metamorphic.py``.
 """
 
 from __future__ import annotations
@@ -34,6 +39,28 @@ _BATCH_CACHE: Path | None = None
 if "CABLEXSEC_BATCH_CACHE_DIR" not in os.environ:
     _BATCH_CACHE = Path(tempfile.gettempdir()) / f"cxbt-{os.getpid()}"
     os.environ["CABLEXSEC_BATCH_CACHE_DIR"] = str(_BATCH_CACHE)
+
+try:
+    from hypothesis import HealthCheck, settings
+except ImportError:  # the property-based tests need the dev extra
+    pass
+else:
+    settings.register_profile(
+        "ci",
+        derandomize=True,
+        database=None,
+        deadline=None,
+        print_blob=True,
+        suppress_health_check=[HealthCheck.too_slow],
+    )
+    settings.register_profile(
+        "explore",
+        max_examples=500,
+        deadline=None,
+        print_blob=True,
+        suppress_health_check=[HealthCheck.too_slow],
+    )
+    settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 
 _SCRIPTS = Path(__file__).resolve().parents[1] / "validation" / "scripts"
 if str(_SCRIPTS) not in sys.path:
