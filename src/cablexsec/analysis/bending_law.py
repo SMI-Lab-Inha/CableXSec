@@ -252,7 +252,10 @@ class IwanBendingLaw:
         """Virgin-loading moment at curvatures of either sign [N m]."""
         k = np.asarray(kappa_1_m, dtype=np.float64)
         e = np.clip(np.abs(k)[..., None], 0.0, self.yield_curvature_1_m)
-        return np.sign(k) * (self.ei_slip_Nm2 * np.abs(k) + e @ self.stiffness_Nm2)
+        return np.asarray(
+            np.sign(k) * (self.ei_slip_Nm2 * np.abs(k) + e @ self.stiffness_Nm2),
+            dtype=np.float64,
+        )
 
     def moment(self, kappa_history: ArrayLike) -> FloatArray:
         """Moment history [N m] over a curvature history from the virgin state."""

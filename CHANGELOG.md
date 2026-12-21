@@ -8,6 +8,28 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Capacity envelope: a tabulated grid tension now recovers its own values exactly. A
+  compression grid point next to a tension point without first slip (infinite) lost its
+  lateral-buckling slip curvature, so the utilisation there depended on the grid: on the 33 kV
+  three-core cable at -200 kN and 3.7e-4 1/m it read 0.43 (component limits) with the grid
+  -600, -200, 0 kN and 2.01 (lateral buckling) with -100 kN added. Inside an interval with one
+  infinite end, the first-slip curvature and an imported curvature capacity now hold the finite
+  end (the lower limit) instead of becoming infinite; the level curves keep their previous
+  interpolation.
+- Capacity envelope: a grid of true or material (wall) tension is resolved to effective
+  tension once, `T_e = T + p_ext A_o`, before the compression screen forms the armour drive.
+  With `annulus="sealed"` the pressure thrust was subtracted from a true-tension grid a second
+  time: at 5 MPa the same load read 1.061 as effective and 0.921 as true tension; both now read
+  1.061. `"material"` is documented as the wall force, the same as `"true"`, and an unknown
+  `tension_kind` is refused when the envelope is built.
+- `check_capacity` refuses an unknown `out_of_range`, a non-finite or non-positive `mbr_m`, a
+  non-finite or non-positive `extreme_duration_s` or one shorter than a block, and block
+  maxima whose blocks hold fewer than two samples each (empty blocks were dropped while the
+  requested block count still set the duration ratio). `CapacityEnvelope.utilisation` refuses an
+  unknown `out_of_range` too.
+
 ## [0.3.1] - 2026-12-11
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for

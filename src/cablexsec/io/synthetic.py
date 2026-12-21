@@ -55,7 +55,7 @@ def _jonswap_psd(
     if m0_raw <= 0.0:
         return np.zeros_like(omega)
     alpha = (hs_m / 4.0) ** 2 / m0_raw
-    return alpha * base
+    return np.asarray(alpha * base, dtype=np.float64)
 
 
 def _superpose(samples: int, amp: FloatArray, phases: FloatArray) -> FloatArray:
