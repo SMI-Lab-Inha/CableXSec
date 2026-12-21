@@ -30,7 +30,7 @@ Software release
 ----------------
 
 Seo, J. H. (2026). *CableXSec: Component-resolved local cross-section mechanics of dynamic
-power cables* (version 0.3.1) [Computer software]. https://github.com/SMI-Lab-Inha/CableXSec
+power cables* (version 0.3.2) [Computer software]. https://github.com/SMI-Lab-Inha/CableXSec
 
 .. code-block:: bibtex
 
@@ -38,7 +38,7 @@ power cables* (version 0.3.1) [Computer software]. https://github.com/SMI-Lab-In
      author  = {Seo, Jae Hoon},
      title   = {{CableXSec}: Component-resolved local cross-section mechanics of
                 dynamic power cables},
-     version = {0.3.1},
+     version = {0.3.2},
      year    = {2026},
      url     = {https://github.com/SMI-Lab-Inha/CableXSec},
      license = {Apache-2.0}
