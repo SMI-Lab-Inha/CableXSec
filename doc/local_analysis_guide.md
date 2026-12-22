@@ -2574,7 +2574,7 @@ elastic-analysis strain `σ_el/E`, taken as imposed (strain controlled).
 | Copper strain-life sets | `copper_poon2022` (published, Karlsen 2010 data) and `copper_annealed_mus_derived` (modified universal slopes on E 115 GPa, Karlsen 2010; `S_u` 235 MPa, Wan et al. 2022; reduction of area 0.725, Jiang et al. 2023) |
 | Copper fretting knock-down | no plain-versus-fretting copper data; `copper_nishioka_hirakawa` stays the steel relation, labelled assumed |
 | Mean in-air S–N of round galvanised armour wire | not published in the library (OC2017 gives a design curve for flat wire, m = 6, log a 20.5; DNV-RP-C203 HS mean curve is for forgings); none registered |
-| `copper_stranded` μ 0.25 | Poon et al. (2022) contains no 0.25; relabelled as an assumption with bound 0.1–0.5 (Nasution et al. 2014b measured 0.2); value and results unchanged |
+| `copper_stranded` μ 0.25 | Poon et al. (2022) contains no 0.25; relabelled as an assumption with bound 0.1–0.5 (Nasution et al. 2014a measured 0.2); value and results unchanged |
 
 ### 13.8 Thies (2016) with the restrictor kinematics
 
