@@ -43,6 +43,14 @@ All notable changes to CableXSec are recorded in this file. The format follows
   - Z-EI keeps its registered definition and result (FAIL). `doc/benchmarks.md` no longer
     gives Z-EI as passing in its summary table and results table; those predated the bonded
     outer face.
+- Mutation pilot (`validation/scripts/mutation_pilot.py`): plants one physics error at a time
+  in a copy of the package (friction sign, pressure thrust dropped or doubled, tension
+  convention, mean instead of largest fibre damage, termination stress factor dropped,
+  capacity-grid clamp removed, thermal expansion dropped, curvature components swapped) and
+  runs the test suite, and for a survivor the validation report, against it. The results are
+  in `doc/verification.md`. The first run found the grid clamp unchecked: no test failed when
+  a tension beyond the capacity grid was extrapolated instead of clamped. A new relation
+  (`test_a_clamped_tension_beyond_the_grid_is_the_grid_edge`) now checks it.
 
 ### Changed
 

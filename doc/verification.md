@@ -19,6 +19,7 @@ random examples per relation.
 | Rotate the curvature path by k wire pitches of a layer | Each wire's damage moves k wires on | to round-off (direction-tied); within the substep discretisation error (distributed, see below) | `tests/test_metamorphic.py::test_rotation_by_whole_wire_pitches_shifts_the_wire_damage` |
 | Replace a true-tension capacity grid by the effective grid `T + p A_o`, flooded or sealed | Same utilisation | to round-off | `tests/test_metamorphic.py::test_true_tension_with_its_thrust_is_the_effective_tension` |
 | Add tensions to a capacity grid | Utilisation at the original grid points unchanged | to round-off | `tests/test_metamorphic.py::test_a_refined_tension_grid_keeps_every_original_grid_value` |
+| Move a tension beyond the end of a capacity grid, `out_of_range="clamp"` | Utilisation and governing mechanism of the grid end; every sample counted as outside the grid | bit for bit | `tests/test_metamorphic.py::test_a_clamped_tension_beyond_the_grid_is_the_grid_edge` |
 | Set the friction coefficient to zero, scale the curvature by `s` at constant tension, single-slope S-N curve of slope `m` | Damage scales by `s**m` | to round-off | `tests/test_metamorphic.py::test_without_friction_damage_scales_with_the_curve_slope` |
 | Hold every layer at the stress-free temperature, over several time nodes | Unenergised result with the solved contact model | bit for bit | `tests/test_metamorphic.py::test_every_layer_at_the_reference_temperature_is_the_unheated_result` |
 | Split a sea state into two copies with probabilities `f p` and `(1 - f) p`, reorder the cases | Same annual damage field | to round-off | `tests/test_metamorphic.py::test_splitting_a_sea_state_into_two_weighted_copies_keeps_the_annual_damage` |
@@ -88,3 +89,49 @@ grid from 4 to 181 tensions over -300 to 600 kN; for the three-core cable a
 grid of 4 tensions differed by 2.3 % from one of 181, and grids from 7
 tensions on agreed to round-off. Between grid points the utilisation is linear
 in tension, so the grid must resolve where it bends.
+
+## Mutation pilot
+
+A relation, or any test, is only as good as the errors it catches.
+`validation/scripts/mutation_pilot.py` plants one physics error at a time in a
+copy of the package (a sign, a convention, a dropped or doubled term), runs the
+test suite against the copy and, if every test passes, checks the validation
+report too. The checkout itself is never changed, and the unmutated copy must
+pass first. A planted error is *killed* when a test fails and *survives* when
+the suite and the report both pass.
+
+```bash
+python validation/scripts/mutation_pilot.py --jobs 4 --validation
+```
+
+| Mutation | Planted error | Result | Failing tests | Test modules |
+|---|---|---|---|---|
+| `friction-sign` | direction-tied friction: stick increment with the wrong sign | killed | 75 | `test_compiled_counter.py`, `test_core_screens_sheaths.py`, `test_curvature_sign_probe.py`, `test_direction_hold.py`, `test_distributed_friction.py`, `test_fast_slip.py`, `test_friction_law.py`, `test_friction_pressure.py`, `test_howto_recipes.py`, `test_kinematics.py`, `test_kinematics_history.py`, `test_mkappa_pressure_history.py`, `test_normal_term_slip_state.py`, `test_progressive_friction.py`, `test_robustness_inputs.py`, `test_saevik2011_benchmark.py`, `test_section_history.py`, `test_signed_capstan.py`, `test_tutorials_03_04.py` |
+| `thrust-removed` | capacity grid: end-cap pressure thrust of a true tension dropped | killed | 5 | `test_capacity_consistency.py`, `test_metamorphic.py` |
+| `thrust-twice` | capacity grid: end-cap pressure thrust of a true tension applied twice | killed | 5 | `test_capacity_consistency.py`, `test_metamorphic.py` |
+| `tension-convention` | true tension from effective: pressure terms with swapped signs | killed | 9 | `test_api_contracts.py`, `test_cabledyn_inputs.py`, `test_cabledyn_reader.py`, `test_exported_load_conventions.py`, `test_howto_recipes.py`, `test_sea_state_batch.py`, `test_section_conventions.py` |
+| `max-to-mean` | wire damage: mean over the fibres instead of the largest | killed | 11 | `test_convergence_records.py`, `test_fatigue_damage_rows.py`, `test_fatigue_fixed_fibres.py`, `test_fatigue_lead_in.py`, `test_howto_recipes.py`, `test_metamorphic.py`, `test_robustness_inputs.py`, `test_termination_fatigue.py`, `test_tutorials_03_04.py` |
+| `termination-scf` | termination stress concentration factor not applied | killed | 19 | `test_compiled_counter.py`, `test_fast_fatigue_path.py`, `test_fatigue.py`, `test_long_term_termination.py`, `test_sea_state_batch_identity.py`, `test_selected_wire_positions.py`, `test_termination_fatigue.py` |
+| `grid-boundary` | capacity-grid interpolation: tensions outside the grid not clamped | killed | 1 | `test_metamorphic.py` |
+| `thermal-expansion` | radial model: thermal expansion strain omitted | killed | 14 | `test_frictional_heating.py`, `test_howto_recipes.py`, `test_radial_cable_inputs.py`, `test_radial_solution.py`, `test_rig_test.py`, `test_thermal_history.py`, `test_thermal_reference_relaxation.py` |
+| `curvature-swap` | fatigue: curvature components kappa_x and kappa_y swapped on input | killed | 14 | `test_fatigue_damage_rows.py`, `test_fatigue_fixed_fibres.py`, `test_fatigue_lead_in.py`, `test_fretting_slip_cycles.py`, `test_howto_recipes.py`, `test_metamorphic.py`, `test_robustness_inputs.py`, `test_termination_fatigue.py`, `test_tutorials_03_04.py` |
+
+Result of the full run on commit c874f47 (unmutated suite passed first): 9 of
+9 killed. The package source is unchanged up to 620019f. The script also
+prints the name of every failing test.
+
+The first run found the clamp of the capacity grid unchecked: with tensions
+beyond the grid extrapolated linearly instead of held at the grid end, every
+test and the validation report still passed. The relation
+`test_a_clamped_tension_beyond_the_grid_is_the_grid_edge` was added and kills
+it.
+
+The count of failing tests is not a score. A planted error that one exact
+relation catches is caught as surely as one that fails many tests. The count
+shows where an error would be noticed: in the physics checks (closed forms,
+benchmarks, the relations above) or only by an agreement check between two
+implementations of the same equations (compiled and reference kernels), which
+would miss the error if it were planted in both. Each mutation above is caught
+by at least one check of the first kind. The grid clamp is caught only by the
+relation added for it, and the pressure thrust only by the true-against-effective
+tension checks.
