@@ -61,6 +61,18 @@ All notable changes to CableXSec are recorded in this file. The format follows
   `.github/scripts/rerun_unacquired.sh`). The workflow runs from the default branch, so it
   takes effect with the next release.
 
+### Fixed
+
+- A layer with a shear coefficient `xi = 0` (no stick stiffness, `k_f = xi E cos^2(a) = 0`)
+  carries no friction stress and never slips on every friction path. Before, the compiled
+  plain and progressive paths divided by `k_f` and stopped with a bare `ZeroDivisionError`,
+  while the reference paths and the distributed model already returned zero. Straight
+  bonded faces use `xi = 0` on purpose. `compute_mkappa_loop` and `energy_closure` now also
+  accept such a layer (no moment, no dissipation, its wires stuck) instead of refusing it or
+  dividing by zero.
+- `HelicalLayerSpec` refuses a shear coefficient that is negative, non-finite or not a
+  number, with a `CableInputError`.
+
 ### Documentation
 
 - `doc/verification.md`: the relations with their tests and tolerances, the substep
