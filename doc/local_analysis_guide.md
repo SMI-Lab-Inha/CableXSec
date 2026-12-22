@@ -2002,7 +2002,7 @@ term is added on request:
 ```python
 result = cx.compute_conductor_fatigue(
     cable, kx, ky, tension_N=tension, trellis_fretting=True,
-    critical_distance=cx.CriticalDistanceSpec(threshold_MPa_sqrt_m=3.8),  # default
+    critical_distance=cx.CriticalDistanceSpec(threshold_MPa_sqrt_m=2.55),  # default
     contact_yield_Pa=300e6,          # default; pass the conductor's own value
 )
 print(result.D_fretting_per_ring, result.critical_distance_m, result.trellis_face)
@@ -2012,11 +2012,14 @@ The default trellis rule is the point method of critical distances: at every
 crossing of oppositely laid rings the contact after plastic indentation (mean
 pressure 3σ_y) and the sliding traction are added to the bulk stress at depth
 L/2, `L = (1/π)(ΔK_th/Δσ₀)²` with Δσ₀ the curve's range at 10⁷ cycles and
-ΔK_th = 3.8 MPa√m (band 2.1–3.8, Tromans and Sun 1996), and every plane is
-counted with the same SWT correction and curve. The ring damage is the larger
-of the bulk and the trellis value. On the Nasution tests it changes the lives
-by at most a factor of two, because the indented crossings are narrower than
-the material length.
+ΔK_th = 2.55 MPa√m (full-hard ETP copper at R = 0.1, Liaw et al. 1982;
+annealed-copper values do not apply to conductor wire), and every plane is
+counted with the same SWT correction and curve. The bulk stress is that of the
+face at that depth: the wire's own bending is linear across the wire, so it is
+scaled by (1 − L/d) on the outward face and changes sign on the inward face.
+The ring damage is the larger of the bulk and the trellis value. On the
+Nasution tests it changes the lives by at most a factor of two, because the
+indented crossings are narrower than the material length.
 
 The legacy rule of gap 1.3c, `trellis_model="surface_swt"`, emits
 `UnvalidatedModelWarning`. Where neighbouring rings are laid in

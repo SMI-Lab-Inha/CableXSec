@@ -1368,22 +1368,32 @@ The default conductor assessment is unchanged (gap CF2).
 
 | Case | Test | Heavy compaction | Light compaction |
 | --- | --- | --- | --- |
-| A1 300 mm², ρ 3 m | 2.32 × 10⁵ | ×2.05, ring 1 | ×2.14, ring 1 |
-| A2 300 mm², ρ 6.5 m | 8.32 × 10⁵ | ×2.15, ring 1 | ×2.24, ring 1 |
-| B1 95 mm², ρ 1.5 m | 1.28 × 10⁵ | ×4.14, ring 2 | ×4.75, ring 1 |
-| B2 95 mm², ρ 3 m | 1.32 × 10⁶ | ×9.02, ring 1 | ×9.45, ring 1 |
-| Trends A2/A1 (3.6), B2/B1 (10.3) | | 3.74, 22.5 | 3.73, 20.5 |
+| A1 300 mm², ρ 3 m | 2.32 × 10⁵ | ×2.17, ring 1 | ×2.27, ring 1 |
+| A2 300 mm², ρ 6.5 m | 8.32 × 10⁵ | ×2.20, ring 1 | ×2.30, ring 1 |
+| B1 95 mm², ρ 1.5 m | 1.28 × 10⁵ | ×4.15, ring 2 | ×4.76, ring 1 |
+| B2 95 mm², ρ 3 m | 1.32 × 10⁶ | ×9.88, ring 1 | ×10.3, ring 1 |
+| Trends A2/A1 (3.6), B2/B1 (10.3) | | 3.64, 24.6 | 3.63, 22.4 |
 | Tension–tension 160 / 190 MPa (outer layer) | 8.22 × 10⁵ / 3.76 × 10⁵ | ×1.90 / ×0.97, outer ring | ×3.20 / ×1.64, outer ring |
-| A3 lubricated (reported) | 3.97 × 10⁵ | ×36 | ×41 |
+| A3 lubricated (reported) | 3.97 × 10⁵ | ×36 | ×46 |
 
 Gate at the nominal threshold and both compaction levels: CF3-L, CF3-T, CF3-R and CF3-X FAIL. At 2.35 MPa√m
-(R = 0.3) the 300 mm² lives are ×1.67–1.76 and the 95 mm² ×4.0–7.3.
+(R = 0.3) the 300 mm² lives are ×1.72–1.83 and the 95 mm² ×4.1–7.9. Script
+`validation/scripts/check_conductor_cf3.py` prints the tension–bending rows.
+
+The bulk stress at the critical distance is that of its own face (since 0.3.3). The wire's own bending is
+linear across the wire, so at depth L/2 below a crossing it is scaled by (1 − L/d) on the outward face (ring
+i+1) and changes sign on the inward face (ring i−1); before, both faces took the outer-fibre stress at the
+surface. The change was registered before it was run, with the prediction that no life becomes shorter, the
+300 mm² lives rise by a few per cent and the 95 mm² gap widens; all three hold. The lives before it (A1–B2
+×2.05/2.15/4.14/9.02 heavy, ×2.14/2.24/4.75/9.45 light; A3 ×41 light; ×1.67–1.76 and ×4.0–7.3 at 2.35 MPa√m)
+were reproduced to within 0.9 % by the same script on the previous code. Tension–tension is unchanged (no
+bending).
 
 What it shows:
 
 - With each ring's own compaction factor the tension–tension failure moves to the outer layer, as observed,
   and the 300 mm² tension–bending lives and radius trend fall in their bands with no fitted input.
-- The 95 mm² tension–bending tests remain four to nine times longer in the model than in the tests, and their
+- The 95 mm² tension–bending tests remain four to ten times longer in the model than in the tests, and their
   radius trend twice too steep. The crossing force is the first suspect: 37 N in this model against 12 N in the
   published FE of the same conductor (Nasution et al. 2014a, Table 2), which in the model raises the contact
   pressure but at the material length (86 µm, larger than the 30–60 µm semi-width of the indented crossings)

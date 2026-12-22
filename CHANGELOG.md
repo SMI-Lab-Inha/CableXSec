@@ -72,6 +72,15 @@ All notable changes to CableXSec are recorded in this file. The format follows
   dividing by zero.
 - `HelicalLayerSpec` refuses a shear coefficient that is negative, non-finite or not a
   number, with a `CableInputError`.
+- Conductor fatigue, opt-in critical-distance trellis rule (`critical_distance=`): the bulk
+  stress at depth L/2 below a crossing is now that of the crossing's own face. The wire's own
+  bending is linear across the wire, so it is scaled by (1 − L/d) on the outward face and
+  changes sign on the inward face; before, both faces took the outer-fibre stress at the
+  surface. Lives become equal or longer (×1.00–1.14 on the Nasution tension–bending cases);
+  every CF3 gate outcome is unchanged and tension–tension is unchanged. `doc/benchmarks.md`
+  ("Conductor fatigue version 3") gives the new table, and
+  `validation/scripts/check_conductor_cf3.py` prints it. The default conductor assessment
+  is not affected.
 
 ### Documentation
 

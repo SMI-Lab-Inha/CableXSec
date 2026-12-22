@@ -77,7 +77,11 @@ evaluates the contact field after plastic indentation plus the bulk stress at
 half the critical distance below each crossing ([Taylor2007] point method,
 threshold from [TromansSun1996]) on critical planes with the same correction
 and curve; the surface evaluation without a material length was the cause of
-the version-1 failure.
+the version-1 failure. The bulk stress is taken at that point of the wire, on
+the face that carries the crossing: the wire-axis strain and the tension and
+twist strains are uniform over the wire, and its own normal-curvature bending
+is linear across it, so the face towards the next ring in has the opposite
+sign of that bending to the outer fibre (``_face_bulk_stress``).
 
 References
 ----------
@@ -495,6 +499,43 @@ def _shakedown_contact(
     return a, b, 1.5 * force_N / (math.pi * a * b), plastic
 
 
+def _face_bulk_stress(
+    ring: ConductorRing,
+    params: StrandSlipParameters,
+    result: StrandSlipResult,
+    scale_Pa: float,
+    face: float,
+    depth_m: float,
+) -> FloatArray:
+    """Bulk wire stress [Pa] below a crossing on one face of the wire.
+
+    ``result`` holds the outer-fibre strain (``fibre="outer"``). The strain
+    from cable bending splits into the wire-axis strain ``eps_w``, uniform
+    over the wire section, and the wire's own normal-curvature bending,
+    linear across the section in the radial direction and ``eps_outer -
+    eps_w`` at the radially outer fibre. At depth ``x`` below the surface of
+    face ``s`` (+1 towards the next ring out, -1 towards the next ring in)
+    the bending part is ``s (1 - 2 x / d)`` times its outer-fibre value; the
+    tension and twist strains are uniform. ``face = +1`` at ``x = 0`` is the
+    outer-fibre stress itself.
+    """
+    half = 0.5 * ring.d_wire_m
+    if not 0.0 <= depth_m <= 2.0 * half:
+        raise CableInputError(
+            f"the critical-distance point lies {depth_m * 1e3:.3g} mm below the "
+            f"crossing, outside the {ring.d_wire_m * 1e3:.3g} mm wire; lower "
+            "CriticalDistanceSpec.threshold_MPa_sqrt_m or omit critical_distance"
+        )
+    local = params.beta_m[-1] * result.curvature_projection
+    axis = result.order_strain[-1] - local
+    own = result.bending_strain - axis
+    position = face * (1.0 - depth_m / half)
+    # strain = axial + bending, so this is axial + axis + position * own,
+    # written so that the outward face at the surface is the outer fibre bit
+    # for bit.
+    return scale_Pa * (result.strain + (position - 1.0) * own)
+
+
 def _trellis_critical_distance(
     contact_axes: tuple[float, float, float],
     depth_m: float,
@@ -681,7 +722,8 @@ def assess_conductor_fatigue(
     critical_distance : CriticalDistanceSpec or None, optional
         Trellis rule of version 2 (gap CF2): the stress at depth ``L/2``
         below each crossing, the contact field after plastic indentation
-        plus the bulk wire stress, is counted on critical planes with the SWT
+        plus the bulk wire stress at that point on the crossing's face of the
+        wire, is counted on critical planes with the SWT
         mean-stress correction against ``sn_bulk``. The ring damage is then
         the larger of the bulk and the trellis value (the trellis value
         already contains the bulk stress). Exclusive with ``swt_const``.
@@ -862,7 +904,14 @@ def assess_conductor_fatigue(
                         (a, b, p0),
                         0.5 * cd_length,
                         nu,
-                        stress,
+                        _face_bulk_stress(
+                            ring,
+                            params,
+                            result,
+                            E_Pa * compaction,
+                            face,
+                            0.5 * cd_length,
+                        ),
                         mu_wire * ratio,
                         sn_bulk,
                         critical_distance,
