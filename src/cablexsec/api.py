@@ -1905,7 +1905,8 @@ def compute_conductor_fatigue(
         declares a ``bulk_sn`` curve.
     mu_wire : float or None, optional
         Wire-wire friction; defaults to the library ``mu_on_cu`` of the
-        conductor material. [Nasution2014b] and Hu et al. (2022) use 0.2.
+        conductor material. [Nasution2014a] measured 0.2; [Nasution2014b] and
+        Hu et al. (2022) use it.
     mu_outer : float or None, optional
         Friction on the conductor surface; defaults to ``mu_wire``.
     reference_tension_N : float or None, optional

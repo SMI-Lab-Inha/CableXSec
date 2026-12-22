@@ -1215,6 +1215,14 @@ Code `cablexsec/analysis/conductor_fatigue.py`
 tests `tests/test_conductor_fatigue.py`; guide
 [local_analysis_guide.md](local_analysis_guide.md) Section 10. Nothing fitted.
 
+Sources of the conductor sections: Nasution et al. (2013), Int. J. Fatigue
+47, 244–258 (95 mm² tests); Nasution et al. (2014a), Int. J. Fatigue 59,
+114–128 (95 mm² FE, measured wire friction), with its corrigendum in Int. J.
+Fatigue 68, 302–303 (doi:10.1016/j.ijfatigue.2014.06.005: Figs 26, 27, 29 and
+31, the actual longitudinal stress range 241 → 292 MPa and two predicted
+lives, none of them used here); Nasution et al. (2014b), Mar. Struct. 39,
+225–254 (300 mm² tests and FE).
+
 Contact model as corrected: crossing force from the interface line load and
 the crossing density (Raoof and Hobbs 1988, Eqs. 23–25; unchanged, 177.6 N
 and 41.9 N for the 300 mm² conductor at 30 kN); tangential force from the

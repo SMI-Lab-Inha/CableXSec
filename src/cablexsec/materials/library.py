@@ -267,8 +267,9 @@ MATERIALS: dict[str, Material] = {
         # assumption inside the band of the measured and used values.
         "mu_on_cu": (
             0.25,
-            "[ModelAssumption] Cu wire on Cu wire, bound 0.1-0.5: [Nasution2014b] "
-            "Sec. 2.5 measured 0.2 unlubricated (0.02 lubricated); [HuEtAl2022] "
+            "[ModelAssumption] Cu wire on Cu wire, bound 0.1-0.5: [Nasution2014a] "
+            "Sec. 2.5 measured 0.2 unlubricated ([Nasution2014b] Sec. 1 also "
+            "gives 0.02 lubricated); [HuEtAl2022] "
             "use 0.2 with a 0.1-0.5 sensitivity; dry fretting contacts reach "
             "0.6-1.5 at steady state ([Poon2023] Table 1); [Poon2022] Table 1 "
             "uses 0.8 and contains no 0.25",
@@ -289,7 +290,7 @@ MATERIALS: dict[str, Material] = {
         "sigma_UTS_Pa": (235.0e6, "[Wan2022] Table 2, annealed ETP Cu wire, 1e-4 1/s"),
         "mu_on_cu": (
             0.20,
-            "[Nasution2014b] Sec. 2.5, measured Cu wire on Cu wire (Int. J. "
+            "[Nasution2014a] Sec. 2.5, measured Cu wire on Cu wire (Int. J. "
             "Fatigue 59); [Poon2022] Table 1 uses 0.8 (range 0.08 greased to "
             "1.4 dry)",
         ),

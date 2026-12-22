@@ -80,6 +80,12 @@ All notable changes to CableXSec are recorded in this file. The format follows
   cables, a record with 35 and 50 samples per cycle gave a governing damage 0.4 % to 7.2 %
   below that of the record refined 64 times; refined 8 times, it was within 1 %. The local
   analysis guide (Section 4.3) states the sample-spacing dependence.
+- Nasution sources: the measured copper wire-on-wire friction of 0.2 is now credited to
+  Nasution et al. (2014a, Int. J. Fatigue 59), not to the Marine Structures paper (2014b) that
+  restates it, in the materials library, the `compute_conductor_fatigue` docstring and the
+  local analysis guide. `doc/benchmarks.md` lists the three Nasution sources and the
+  corrigendum to 2014a (Int. J. Fatigue 68, 302–303), none of whose corrected items is used.
+  The Chae coiling cable no longer points to the removed row CH-GJ. No value changes.
 
 ## [0.3.2] - 2026-12-22
 
