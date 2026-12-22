@@ -693,6 +693,30 @@ and (iii) with no declared clamping state and zero tension (S0) the cores
 carry no friction moment, so that the default changes nothing where it has no
 input.
 
+### Z-EI-T: the bounds on one curvature axis (registered 2026-12-22)
+
+Registered on 2026-12-22, 11:32 KST, in a commit of its own, before the row
+was computed. It is **not** independent and its outcome was known at
+registration. Z-EI compares the stick secant on the true central curvature
+(×1.425, reading R2) but the slip slope on the plotted curvature; the
+0.3.2 release notes record the inconsistency. Z-EI keeps its registered
+definition and result (FAIL). Z-EI-T compares both on the true curvature with
+the same factor, and the plotted-axis values of Z-EI (slip 8.65–9.70 kN·m²,
+EI_min 10.09 kN·m²) already gave 12.3–13.8 kN·m² against 10.09 kN·m² before
+registration.
+
+| ID | Quantity | Target | Gated |
+| --- | --- | --- | --- |
+| Z-EI-T | Bounds, parameter-free, on the true central curvature: the measured stick secant (from each reversal over 30 % of the moment range) and the measured slip slope (ascending branch, κ from 0 to 0.8 of the amplitude), each multiplied by the elastic factor of reading R2 (1.425); stick ≤ EI_max and slip ≥ EI_min | both hold at every amplitude (30, 40, 50, 60 mm) | yes |
+| — | The factor checked in the rig: elastic sections of EI_min and EI_max simulated in the four-point arrangement (reading R2, the test's own reduction), their plotted slip slope and stick secant against EI / 1.425 | — | reported |
+| — | Plotted-to-true curvature ratio of the packaged model (P0 of Z-ID) at the reversal of each amplitude, where the span slips | — | reported |
+
+The elastic factor holds where the whole span is elastic. Where the span slips,
+the deflection-to-curvature ratio of the rig can differ; the second reported
+row gives the model's ratio, which depends on the identified pressure and is
+therefore not gated.
+
+
 ### Results against the registered targets
 
 Z-EI and Z-ID were used to find the shear-stack defect (section "Yun shear
