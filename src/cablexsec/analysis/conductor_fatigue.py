@@ -533,7 +533,8 @@ def _face_bulk_stress(
     # strain = axial + bending, so this is axial + axis + position * own,
     # written so that the outward face at the surface is the outer fibre bit
     # for bit.
-    return scale_Pa * (result.strain + (position - 1.0) * own)
+    stress = scale_Pa * (result.strain + (position - 1.0) * own)
+    return np.asarray(stress, dtype=np.float64)
 
 
 def _trellis_critical_distance(
