@@ -66,6 +66,7 @@ afterwards: a comparison that misses its target is reported as failed.
 | **BM1-loop** | ±0.10 m⁻¹ moment–curvature loop predicted with the clamping identified on the measured ±0.05 cycle work (190 kPa), four-point arrangement | Ménard and Cartraud (2023), Fig. 16 | ordered RMSE 5.45 %; cycle work 44.4 vs 62.3 J/m (−28.8 %) | RMSE <5 %; work within 10 % | Fail |
 | **BM1-ID** | Laid cores, wedged trefoil and filler profiles: initial pressure identified on range (b), five ranges predicted | Ménard and Cartraud (2023), Fig. 16 | (a) +28.5 %, (c) +26.2 %, (d)–(f) within 16 % | work ±20 %, RMSE <10 % | Fail |
 | **Z-EI** | Measured stick secant against the no-slip EI_max; slip slope against EI_min, 112 mm three-core cable, zero tension | Zeidan (2025), thesis Figs 5.5–5.6 | stick 141–240 kN·m² vs EI_max 311.1 kN·m² (plane-section 335); slip 8.65–9.70 (plotted curvature) vs EI_min 10.09 kN·m² with the bonded outer face (2.72 without) | stick ≤ EI_max; slip ≥ EI_min | **Fail** |
+| **Z-EI-T** | Z-EI with both measured slopes on the true curvature (×1.425); registered 2026-12-22 with the outcome known, not independent | Zeidan (2025), thesis Figs 5.5–5.6 | stick 141–240 kN·m² vs EI_max 311.1 kN·m²; slip 12.32–13.82 kN·m² vs EI_min 10.09 kN·m²; elastic sections in the rig read EI/1.425 | stick ≤ EI_max; slip ≥ EI_min | Pass |
 | **Z-ID** | Four-point loops at 30–60 mm in the test arrangement: pressure identified on 40 mm, three amplitudes predicted; outer armour face bonded (identified input, gap G8) | Zeidan (2025), Fig. 5.6 | P0 1085.9 kPa; work +9.9 / −4.7 / −9.0 %, RMSE 6.4 / 4.3 / 4.4 %, moment range −4.4 / −8.5 / −8.0 % (30 / 50 / 60 mm; 40 mm RMSE 4.5 %). Both faces sliding: P0 760 kPa, range −33 to −46 % | work ±20 %, RMSE <10 %, range ±10 % | Pass |
 | **HU-3PB** | Conductor loop, third cycle, three-point arrangement | Hu et al. (2022) | loop area +36.7 % (Papailiou), +64.4 % (KH); transition share 32.8 % / 39.4 % | area ±15 %; share 34 ± 10 points | **Fail** |
 | **HU-uniform** | Same loop at uniform curvature | Hu et al. (2022) | area +4.9 % (Papailiou) | — | Not comparable |
@@ -131,9 +132,10 @@ quantities are those of the passing rows. In particular:
     bonded layers (doc/benchmarks.md); keying by a sheath extruded onto the wires is the
     construction identified here for Zeidan's cable.
   - Remaining: the bond is about 4–17 % stiffer than the measured slip slope in the plotted
-    curvature, so the bound row Z-EI fails. The source's own optical deflection profiles
-    (paper Fig. 18) put the central curvature at 0.78 of the plotted one, which would place
-    the measured slope above EI_min; the registered row keeps the plotted reading.
+    curvature, so the bound row Z-EI fails. Z-EI converts its stick bound to the true
+    curvature but not its slip bound. Z-EI-T, registered on 2026-12-22 after this was found
+    and with its outcome known, converts both with the same elastic factor (1.425) and
+    passes (12.32–13.82 kN·m² against 10.09). Z-EI keeps its registered reading and result.
   - The bonded face is used by the bending law and `compute_stiffness`. The wire-stress,
     fatigue and capacity routes refuse it until the bond's share of the wire force is in them.
   - The eight mechanisms ruled out earlier are recorded in doc/benchmarks.md ("Known

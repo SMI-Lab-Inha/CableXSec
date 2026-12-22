@@ -30,6 +30,19 @@ All notable changes to CableXSec are recorded in this file. The format follows
   not cover it has no comparison, and if the other model fails (a distributed increment that
   does not converge) the chosen result is returned and the warning and the provenance name
   the failure. Near the switch this costs a second friction solution of the compared layers.
+- Validation row Z-EI-T. Z-EI converts the measured stick secant to the true central
+  curvature (×1.425, reading R2) but compares the slip slope on the plotted curvature.
+  Z-EI-T converts both with the same factor. It was registered in a commit of its own
+  before it was computed, but with its outcome known, so it is not independent.
+  - Result: it passes. The slip slope is 12.32–13.82 kN·m² against EI_min 10.09 kN·m²; the
+    stick secant is 141–240 kN·m² against EI_max 311.1 kN·m².
+  - Elastic sections of EI_min and EI_max simulated in the rig read EI/1.425 at every
+    amplitude.
+  - The model's plotted-to-true ratio where the span slips is 1.329–1.363. With it, the slip
+    slope would be 11.79–12.90 kN·m² (reported, not gated).
+  - Z-EI keeps its registered definition and result (FAIL). `doc/benchmarks.md` no longer
+    gives Z-EI as passing in its summary table and results table; those predated the bonded
+    outer face.
 
 ### Documentation
 
