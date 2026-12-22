@@ -566,3 +566,88 @@ def test_default_trellis_threshold_is_full_hard_copper():
     from cablexsec.analysis.conductor_fatigue import CriticalDistanceSpec
 
     assert CriticalDistanceSpec().threshold_MPa_sqrt_m == 2.55
+
+
+# --------------------------------------------------------------------------- #
+# Critical-distance rule: bulk stress on each face of the wire                #
+# --------------------------------------------------------------------------- #
+def _ring_strains(fibre: str, kappa: np.ndarray):
+    from cablexsec.mechanics.strand_slip import (
+        conductor_ring_parameters,
+        strand_slip_strain,
+    )
+
+    rings = check.nasution_rings()
+    params = conductor_ring_parameters(
+        rings,
+        check.NAS_E,
+        mu_wire=0.2,
+        reference_tension_N=check.NAS_T,
+        fibre=fibre,
+    )
+    tension = np.full_like(kappa, check.NAS_T)
+    return (
+        rings,
+        params,
+        [
+            strand_slip_strain(
+                p, kappa, np.zeros_like(kappa), tension, n_orientations=8
+            )
+            for p in params
+        ],
+    )
+
+
+def test_face_bulk_stress_recovers_the_outer_fibre_and_the_wire_axis():
+    """The outward face at the surface is the outer-fibre stress; the mean of
+    the two faces at the surface is the wire-axis (centroid) stress, which the
+    operator also gives directly with fibre="centroid"."""
+    from cablexsec.analysis.conductor_fatigue import _face_bulk_stress
+
+    kappa = np.sin(np.linspace(0.0, 4 * math.pi, 801)) / 3.0
+    rings, params, outer = _ring_strains("outer", kappa)
+    _r, _p, centroid = _ring_strains("centroid", kappa)
+    for ring, p, out, mid in zip(
+        rings[1:], params[1:], outer[1:], centroid[1:], strict=True
+    ):
+        up = _face_bulk_stress(ring, p, out, check.NAS_E, 1.0, 0.0)
+        down = _face_bulk_stress(ring, p, out, check.NAS_E, -1.0, 0.0)
+        np.testing.assert_array_equal(up, check.NAS_E * out.strain)
+        scale = check.NAS_E * np.abs(out.strain).max()
+        np.testing.assert_allclose(
+            0.5 * (up + down), check.NAS_E * mid.strain, rtol=0, atol=1e-12 * scale
+        )
+        # Linear through the wire: halfway down, half the wire's own bending.
+        half = 0.25 * ring.d_wire_m
+        mid_up = _face_bulk_stress(ring, p, out, check.NAS_E, 1.0, half)
+        np.testing.assert_allclose(
+            mid_up, 0.5 * (up + 0.5 * (up + down)), rtol=0, atol=1e-12 * scale
+        )
+
+
+def test_face_bulk_stress_in_stick_has_the_local_bending_of_each_face():
+    """Small curvature (all wires stuck): outer face R cos^2 a + (d/2) cos^4 a,
+    inner face R cos^2 a - (d/2) cos^4 a per unit curvature, at theta = 0."""
+    from cablexsec.analysis.conductor_fatigue import _face_bulk_stress
+
+    kappa = 1e-6 * np.sin(np.linspace(0.0, 2 * math.pi, 201))
+    rings, params, outer = _ring_strains("outer", kappa)
+    for ring, p, out in zip(rings[1:], params[1:], outer[1:], strict=True):
+        c2 = math.cos(ring.lay_angle_rad) ** 2
+        axis = ring.r_helix_m * c2
+        own = 0.5 * ring.d_wire_m * c2 * c2
+        bending = out.curvature_projection[0]
+        for face, slope in ((1.0, axis + own), (-1.0, axis - own)):
+            stress = _face_bulk_stress(ring, p, out, 1.0, face, 0.0)
+            expected = out.axial_strain[0] + slope * bending
+            np.testing.assert_allclose(stress[0], expected, rtol=1e-9, atol=1e-15)
+
+
+def test_face_bulk_stress_refuses_a_depth_beyond_the_wire():
+    from cablexsec.analysis.conductor_fatigue import _face_bulk_stress
+
+    kappa = np.sin(np.linspace(0.0, 2 * math.pi, 101)) / 3.0
+    rings, params, outer = _ring_strains("outer", kappa)
+    for depth in (-1e-6, 1.01 * rings[1].d_wire_m):
+        with pytest.raises(CableInputError, match="outside the"):
+            _face_bulk_stress(rings[1], params[1], outer[1], 1.0, 1.0, depth)
