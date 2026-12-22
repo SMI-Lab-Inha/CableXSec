@@ -97,8 +97,10 @@ A relation, or any test, is only as good as the errors it catches.
 copy of the package (a sign, a convention, a dropped or doubled term), runs the
 test suite against the copy and, if every test passes, checks the validation
 report too. The checkout itself is never changed, and the unmutated copy must
-pass first. A planted error is *killed* when a test fails and *survives* when
-the suite and the report both pass.
+pass first: the suite, and before the first report check, the report (it must
+be current, so that a stale report cannot be credited to a mutation). A
+planted error is *killed* when a test fails or the report check differs from
+the unmutated one, and *survives* when the suite and the report both pass.
 
 ```bash
 python validation/scripts/mutation_pilot.py --jobs 4 --validation

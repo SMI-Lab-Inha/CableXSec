@@ -243,6 +243,28 @@ def _validation(src: Path, jobs: int) -> int:
     ).returncode
 
 
+#: Exit codes of ``run_validation.py --check`` for a report that matches the
+#: code: 0 every row passes, 3 rows FAIL as recorded.
+_REPORT_CURRENT = (0, 3)
+
+
+def _baseline_report(work: Path, jobs: int) -> int:
+    """``--check`` exit code of the unmutated copy; it must be a current report.
+
+    Without this, a report that is already stale (or a validation environment
+    that fails) would credit every mutation that passes the suite as killed.
+    """
+    src = _copy(None, work / "baseline")
+    _check_import(src)
+    code = _validation(src, jobs)
+    if code not in _REPORT_CURRENT:
+        raise SystemExit(
+            f"the unmutated validation report is not current (exit {code}); "
+            "regenerate it before checking survivors against it"
+        )
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--jobs", type=int, default=4, help="pytest-xdist workers")
@@ -267,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     chosen = [m for m in MUTATIONS if args.only is None or m.key in args.only]
 
     rows = []
+    baseline_report: int | None = None
     with tempfile.TemporaryDirectory(prefix="cablexsec-mutation-") as tmp:
         work = Path(tmp)
         src = _copy(None, work)
@@ -284,8 +307,10 @@ def main(argv: list[str] | None = None) -> int:
             if code == 0:
                 verdict = "survived"
                 if args.validation:
+                    if baseline_report is None:
+                        baseline_report = _baseline_report(work, args.jobs)
                     report = _validation(src, args.jobs)
-                    if report not in (0, 3):
+                    if report != baseline_report:
                         verdict, failed = "killed", ["validation report"]
             elif code in (1, 2):
                 verdict = "killed"
