@@ -31,6 +31,15 @@ All notable changes to CableXSec are recorded in this file. The format follows
   does not converge) the chosen result is returned and the warning and the provenance name
   the failure. Near the switch this costs a second friction solution of the compared layers.
 
+### Changed
+
+- CI reruns the jobs of a failed `python` run that GitHub never started because no hosted
+  runner was acquired (the macOS pool runs short; such a job is cancelled after about 15
+  minutes and ran none of the code), up to the fourth attempt. A job that ran and failed is
+  never rerun (`.github/workflows/rerun-unacquired.yml`,
+  `.github/scripts/rerun_unacquired.sh`). The workflow runs from the default branch, so it
+  takes effect with the next release.
+
 ### Documentation
 
 - `doc/verification.md`: the relations with their tests and tolerances, the substep

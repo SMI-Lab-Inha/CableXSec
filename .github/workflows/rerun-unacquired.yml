@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Jae Hoon Seo, SMI Lab, Inha University
+#
+# Reruns the jobs of a failed CI run that GitHub never started because no hosted runner was
+# acquired (the macOS arm64 pool runs short of capacity; such a job is cancelled after about
+# 15 minutes and ran none of the repository's code). Jobs that ran and failed stay failed. The
+# logic, with its limits, is in .github/scripts/rerun_unacquired.sh. A workflow_run workflow
+# runs from the default branch's copy of this file.
+name: rerun unacquired jobs
+
+on:
+  workflow_run:
+    workflows: [python]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Rerun the jobs no runner picked up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: bash .github/scripts/rerun_unacquired.sh "$REPO" "$RUN_ID" "$RUN_ATTEMPT"
