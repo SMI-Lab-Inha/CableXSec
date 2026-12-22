@@ -672,6 +672,10 @@ def progressive_wire_friction_stress(
         if spec.shape_g is None
         else np.ascontiguousarray(spec.shape_g, dtype=np.float64)
     )
+    if not float(spec.k_f) > 0.0:
+        # No stick stiffness (xi = 0): no friction stress, as on the
+        # reference path (progressive_wire_history).
+        return np.zeros((int(spec.n_wires), kx.size))
     return np.asarray(
         _progressive_stress_kernel(
             kx,
