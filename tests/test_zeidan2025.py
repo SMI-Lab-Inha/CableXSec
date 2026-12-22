@@ -136,6 +136,31 @@ def test_z_ei_reports_the_registered_outcome():
 
 
 @full_scale
+def test_z_ei_true_reports_the_registered_outcome():
+    """Z-EI-T (registered 2026-12-22, outcome known): both measured slopes on
+    the true curvature (x1.425). The stick secant stays below EI_max and the
+    slip slope above EI_min at every amplitude; elastic sections of EI_min and
+    EI_max in the rig read EI / 1.425, the factor of the conversion."""
+    out = zd.z_ei_true()
+    assert out["pass"] is True
+    plotted = zd.z_ei()
+    for amp in zd.AMPLITUDES_MM:
+        assert out["slip_true_Nm2"][amp] == pytest.approx(
+            zd.R2_FACTOR * plotted["slip_Nm2"][amp], rel=1e-12
+        )
+        assert out["stick_true_Nm2"][amp] == plotted["stick_true_Nm2"][amp]
+        assert out["slip_true_Nm2"][amp] >= out["ei_min_Nm2"]
+        assert max(out["stick_true_Nm2"][amp]) <= out["ei_max_Nm2"]
+    for table in out["rig"].values():
+        for values in table.values():
+            for key in ("slip_plotted", "stick_plotted"):
+                assert values[key] == pytest.approx(
+                    values["expected_plotted"], rel=1e-6
+                )
+    assert out["model_plotted_to_true"] is None
+
+
+@full_scale
 def test_concentric_support_coefficient_of_the_diagnostic():
     xi = zd.concentric_xi(zd.load_base())
     assert xi == pytest.approx([0.832, 0.897], abs=1e-3)
