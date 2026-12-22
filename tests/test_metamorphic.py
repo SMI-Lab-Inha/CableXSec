@@ -415,6 +415,31 @@ def test_a_refined_tension_grid_keeps_every_original_grid_value(
 @settings(max_examples=_examples(6))
 @given(
     cable=st.sampled_from(CABLES),
+    beyond=st.floats(1e3, 1e6),
+    above=st.booleans(),
+)
+def test_a_clamped_tension_beyond_the_grid_is_the_grid_edge(
+    cable: str, beyond: float, above: bool
+) -> None:
+    """With ``out_of_range="clamp"`` a tension beyond the envelope grid takes
+    the utilisation of the nearest grid end, and is counted as outside."""
+    envelope = _quiet(build_capacity_envelope, _cable(cable), _GRID)
+    edge = _GRID[-1] if above else _GRID[0]
+    tension = edge + beyond if above else edge - beyond
+    n = _CURVATURES.size
+    at_edge = envelope.utilisation(np.full(n, edge), _CURVATURES)
+    clamped = envelope.utilisation(
+        np.full(n, tension), _CURVATURES, out_of_range="clamp"
+    )
+    np.testing.assert_array_equal(clamped[0], at_edge[0])
+    np.testing.assert_array_equal(clamped[1], at_edge[1])
+    assert clamped[2]["outside_tension_grid"] == n
+    assert at_edge[2]["outside_tension_grid"] == 0
+
+
+@settings(max_examples=_examples(6))
+@given(
+    cable=st.sampled_from(CABLES),
     annulus=st.sampled_from(("flooded", "sealed")),
     pressure=st.floats(0.0, 10e6),
 )
