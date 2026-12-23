@@ -8,6 +8,18 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-23
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This release
+adds verification infrastructure: metamorphic relations, convergence records, a mutation pilot
+and a comparison of the two armour friction models near the `auto` switch. Results change in
+two places, each listed below: a layer with `xi = 0` (before, some paths stopped with an
+error) and the opt-in critical-distance rule of conductor fatigue (lives equal or longer). One
+validation row is added (Z-EI-T); every other row is unchanged.
+
 ### Added
 
 - Metamorphic relations (`tests/test_metamorphic.py`, listed in `doc/verification.md`):
@@ -95,6 +107,21 @@ All notable changes to CableXSec are recorded in this file. The format follows
   local analysis guide. `doc/benchmarks.md` lists the three Nasution sources and the
   corrigendum to 2014a (Int. J. Fatigue 68, 302–303), none of whose corrected items is used.
   The Chae coiling cable no longer points to the removed row CH-GJ. No value changes.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.3.2 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 74 rows: 51 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
+- Z-EI stays as registered (FAIL). Z-EI-T, which converts both slopes to the true curvature,
+  passes, but it was registered with its outcome known and is not independent evidence.
+- `friction_model="auto"` still switches model at a curvature-path out-of-plane ratio of
+  1e-3, with damage steps of up to 41 % across the switch on the bundled cables. Near the
+  switch the result now reports the other model's damage; choose the model explicitly in a
+  controlled study.
+- The opt-in conductor critical-distance rule still fails its CF3 gates: the 95 mm²
+  tension–bending lives are four to ten times the tests.
 
 ## [0.3.2] - 2026-12-22
 
@@ -1869,6 +1896,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.3]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.3
 [0.3.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.2
 [0.3.1]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.1
 [0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0

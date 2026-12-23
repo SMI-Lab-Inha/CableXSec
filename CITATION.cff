@@ -23,8 +23,8 @@ authors:
 repository-code: "https://github.com/SMI-Lab-Inha/CableXSec"
 url: "https://github.com/SMI-Lab-Inha/CableXSec"
 license: Apache-2.0
-version: 0.3.2
-date-released: 2026-12-22
+version: 0.3.3
+date-released: 2026-12-23
 keywords:
   - dynamic power cable
   - cross-section mechanics
