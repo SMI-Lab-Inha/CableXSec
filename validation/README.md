@@ -12,7 +12,8 @@ global simulation files are not redistributed.
 | Path | Contents |
 | --- | --- |
 | [`validation_report.md`](validation_report.md) | The generated table of every analytical gate and benchmark, with targets, values and status |
-| [`RELEASE_0_3_2.md`](RELEASE_0_3_2.md) | Environment, test results and gate results for v0.3.2 |
+| [`RELEASE_0_3_3.md`](RELEASE_0_3_3.md) | Environment, test results and gate results for v0.3.3 |
+| [`RELEASE_0_3_2.md`](RELEASE_0_3_2.md) | The same record for the 0.3.2 release |
 | [`RELEASE_0_3_1.md`](RELEASE_0_3_1.md) | The same record for the 0.3.1 release |
 | [`RELEASE_0_3_0.md`](RELEASE_0_3_0.md) | The same record for the 0.3.0 release |
 | [`RELEASE_0_2_4.md`](RELEASE_0_2_4.md) | The same record for the 0.2.4 release |
