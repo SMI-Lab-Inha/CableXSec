@@ -8,6 +8,121 @@ All notable changes to CableXSec are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-23
+
+The Python interfaces are versioned but may change before `1.0.0`. The evidence for
+every item below is in
+[VALIDATION.md](https://github.com/SMI-Lab-Inha/CableXSec/blob/main/VALIDATION.md); its
+generated table is reproduced by `python validation/scripts/run_validation.py`. This release
+adds verification infrastructure: metamorphic relations, convergence records, a mutation pilot
+and a comparison of the two armour friction models near the `auto` switch. Results change in
+two places, each listed below: a layer with `xi = 0` (before, some paths stopped with an
+error) and the opt-in critical-distance rule of conductor fatigue (lives equal or longer). One
+validation row is added (Z-EI-T); every other row is unchanged.
+
+### Added
+
+- Metamorphic relations (`tests/test_metamorphic.py`, listed in `doc/verification.md`):
+  rotation of the curvature path by whole wire pitches, true against effective tension of a
+  capacity grid, refinement of a capacity grid, curvature scaling without friction, layers at
+  the stress-free temperature, a sea state split into weighted copies, selected wires against
+  the full evaluation and samples inserted on a planar constant-tension path. The inputs are
+  drawn by Hypothesis (a new `dev` dependency) with a derandomised profile;
+  `HYPOTHESIS_PROFILE=explore` draws 500 random examples per relation. Every relation also
+  passed that profile.
+- Convergence records (`tests/test_convergence_records.py`): sample spacing of a biaxial or
+  varying-tension record, fibres around each wire and distributed helix nodes.
+- `friction_model="auto"` within a factor of ten of its planarity switch evaluates every
+  layer with the model it did not choose, where that model applies, and reports the
+  disagreement: `FatigueResult.friction_model_comparison` gives per layer the other model,
+  the largest damage with each and their ratio (`FrictionModelComparison`), the
+  `FrictionModelProximityWarning` and the provenance quote the ratios, and the batch manifest
+  records them per run (`friction_model_comparison`). The damage fields stay those of the
+  chosen model; a layer that kept the direction-tied model because the distributed model does
+  not cover it has no comparison, and if the other model fails (a distributed increment that
+  does not converge) the chosen result is returned and the warning and the provenance name
+  the failure. Near the switch this costs a second friction solution of the compared layers.
+- Validation row Z-EI-T. Z-EI converts the measured stick secant to the true central
+  curvature (×1.425, reading R2) but compares the slip slope on the plotted curvature.
+  Z-EI-T converts both with the same factor. It was registered in a commit of its own
+  before it was computed, but with its outcome known, so it is not independent.
+  - Result: it passes. The slip slope is 12.32–13.82 kN·m² against EI_min 10.09 kN·m²; the
+    stick secant is 141–240 kN·m² against EI_max 311.1 kN·m².
+  - Elastic sections of EI_min and EI_max simulated in the rig read EI/1.425 at every
+    amplitude.
+  - The model's plotted-to-true ratio where the span slips is 1.329–1.363. With it, the slip
+    slope would be 11.79–12.90 kN·m² (reported, not gated).
+  - Z-EI keeps its registered definition and result (FAIL). `doc/benchmarks.md` no longer
+    gives Z-EI as passing in its summary table and results table; those predated the bonded
+    outer face.
+- Mutation pilot (`validation/scripts/mutation_pilot.py`): plants one physics error at a time
+  in a copy of the package (friction sign, pressure thrust dropped or doubled, tension
+  convention, mean instead of largest fibre damage, termination stress factor dropped,
+  capacity-grid clamp removed, thermal expansion dropped, curvature components swapped) and
+  runs the test suite, and for a survivor the validation report, against it. The results are
+  in `doc/verification.md`. The first run found the grid clamp unchecked: no test failed when
+  a tension beyond the capacity grid was extrapolated instead of clamped. A new relation
+  (`test_a_clamped_tension_beyond_the_grid_is_the_grid_edge`) now checks it.
+
+### Changed
+
+- CI reruns the jobs of a failed `python` run that GitHub never started because no hosted
+  runner was acquired (the macOS pool runs short; such a job is cancelled after about 15
+  minutes and ran none of the code), up to the fourth attempt. A job that ran and failed is
+  never rerun (`.github/workflows/rerun-unacquired.yml`,
+  `.github/scripts/rerun_unacquired.sh`). The workflow runs from the default branch, so it
+  takes effect with the next release.
+
+### Fixed
+
+- A layer with a shear coefficient `xi = 0` (no stick stiffness, `k_f = xi E cos^2(a) = 0`)
+  carries no friction stress and never slips on every friction path. Before, the compiled
+  plain and progressive paths divided by `k_f` and stopped with a bare `ZeroDivisionError`,
+  while the reference paths and the distributed model already returned zero. Straight
+  bonded faces use `xi = 0` on purpose. `compute_mkappa_loop` and `energy_closure` now also
+  accept such a layer (no moment, no dissipation, its wires stuck) instead of refusing it or
+  dividing by zero.
+- `HelicalLayerSpec` refuses a shear coefficient that is negative, non-finite or not a
+  number, with a `CableInputError`.
+- Conductor fatigue, opt-in critical-distance trellis rule (`critical_distance=`): the bulk
+  stress at depth L/2 below a crossing is now that of the crossing's own face. The wire's own
+  bending is linear across the wire, so it is scaled by (1 − L/d) on the outward face and
+  changes sign on the inward face; before, both faces took the outer-fibre stress at the
+  surface. Lives become equal or longer (×1.00–1.14 on the Nasution tension–bending cases);
+  every CF3 gate outcome is unchanged and tension–tension is unchanged. `doc/benchmarks.md`
+  ("Conductor fatigue version 3") gives the new table, and
+  `validation/scripts/check_conductor_cf3.py` prints it. The default conductor assessment
+  is not affected.
+
+### Documentation
+
+- `doc/verification.md`: the relations with their tests and tolerances, the substep
+  discretisation of the distributed model, and the sampling convergence. On the bundled
+  cables, a record with 35 and 50 samples per cycle gave a governing damage 0.4 % to 7.2 %
+  below that of the record refined 64 times; refined 8 times, it was within 1 %. The local
+  analysis guide (Section 4.3) states the sample-spacing dependence.
+- Nasution sources: the measured copper wire-on-wire friction of 0.2 is now credited to
+  Nasution et al. (2014a, Int. J. Fatigue 59), not to the Marine Structures paper (2014b) that
+  restates it, in the materials library, the `compute_conductor_fatigue` docstring and the
+  local analysis guide. `doc/benchmarks.md` lists the three Nasution sources and the
+  corrigendum to 2014a (Int. J. Fatigue 68, 302–303), none of whose corrected items is used.
+  The Chae coiling cable no longer points to the removed row CH-GJ. No value changes.
+
+### Known limitations
+
+- The measured comparisons that failed in 0.3.2 (BM1-loop, BM1-ID, Z-EI, HU-3PB, WITZ-ID,
+  SV11-PLANE, SV11-GJ) still fail; their targets and tolerances are not relaxed. The
+  validation table has 74 rows: 51 pass, 7 fail, 13 are stated without a target, 1 is
+  partial (BM5), 1 not comparable and 1 not validated.
+- Z-EI stays as registered (FAIL). Z-EI-T, which converts both slopes to the true curvature,
+  passes, but it was registered with its outcome known and is not independent evidence.
+- `friction_model="auto"` still switches model at a curvature-path out-of-plane ratio of
+  1e-3, with damage steps of up to 41 % across the switch on the bundled cables. Near the
+  switch the result now reports the other model's damage; choose the model explicitly in a
+  controlled study.
+- The opt-in conductor critical-distance rule still fails its CF3 gates: the 95 mm²
+  tension–bending lives are four to ten times the tests.
+
 ## [0.3.2] - 2026-12-22
 
 The Python interfaces are versioned but may change before `1.0.0`. The evidence for
@@ -1781,6 +1896,7 @@ generated table is reproduced by `python validation/scripts/run_validation.py`.
 - A passing test does not establish that the model predicts every physical cable
   construction or a validated service life.
 
+[0.3.3]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.3
 [0.3.2]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.2
 [0.3.1]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.1
 [0.3.0]: https://github.com/SMI-Lab-Inha/CableXSec/releases/tag/v0.3.0

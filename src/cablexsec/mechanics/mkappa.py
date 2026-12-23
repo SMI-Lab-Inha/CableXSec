@@ -62,7 +62,11 @@ class HelicalLayerSpec:
     r_helix_m, lay_angle_rad : float
     E_wire_Pa, A_wire_m2 : float
     xi : float
-        Yun shear coefficient (1.0 = plane sections / Witz-Tan).
+        Yun shear coefficient (1.0 = plane sections / Witz-Tan), a finite
+        number >= 0. It sets the stick stiffness ``k_f = xi E_w cos^2(a)``.
+        ``xi = 0`` is an interface with no stick stiffness: it carries no
+        friction stress and never slips (the slider of a straight bonded
+        face, for example).
     mu : float
         Friction coefficient.
     F_n_axi_N : float
@@ -91,6 +95,15 @@ class HelicalLayerSpec:
     normal_load_is_line: bool = False
     friction_transfer_length_m: float | None = None
     section: WireSection | None = None
+
+    def __post_init__(self) -> None:
+        number = isinstance(self.xi, (int, float, np.integer, np.floating))
+        xi = float(self.xi) if number and not isinstance(self.xi, bool) else math.nan
+        if not math.isfinite(xi) or xi < 0.0:
+            raise CableInputError(
+                f"xi must be a finite number >= 0 (got {self.xi!r}): it sets the "
+                "stick stiffness k_f = xi E cos^2(a)"
+            )
 
     @property
     def phi_wires(self) -> FloatArray:
@@ -184,11 +197,13 @@ def compute_mkappa_loop(
     moment = np.zeros(n_steps, dtype=np.float64)
     slip_frac = np.zeros(n_steps, dtype=np.float64)
 
+    total_wires = sum(lyr.n_wires for lyr in layers) or 1
+    # A layer with no stick stiffness (xi = 0) carries no friction stress and
+    # never slips: it adds nothing to the loop and its wires count as stuck.
+    layers = [lyr for lyr in layers if lyr.k_f > 0.0]
     elements = [CoulombElement(k=lyr.k_f, shape=(lyr.n_wires,)) for lyr in layers]
     cos_phi = [np.cos(lyr.phi_wires - phi_bend) for lyr in layers]
     f_y = [lyr.f_y for lyr in layers]
-
-    total_wires = sum(lyr.n_wires for lyr in layers) or 1
     kappa_prev = 0.0
     w_diss = 0.0
     for t in range(n_steps):
@@ -245,6 +260,8 @@ def energy_closure(layers: list[HelicalLayerSpec], kappa_amp: float) -> float:
     """
     total = 0.0
     for lyr in layers:
+        if not lyr.k_f > 0.0:
+            continue  # xi = 0: no stick stiffness, the wires never slip
         u_a = kappa_amp * lyr.strain_scale * np.abs(np.cos(lyr.phi_wires))
         u_slip = lyr.f_y / lyr.k_f
         slipped = u_a > u_slip

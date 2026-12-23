@@ -108,7 +108,10 @@ def test_warnings_are_kept_in_the_manifest(tmp_path, cable, stiffness, monkeypat
 
 
 def test_each_run_records_its_friction_models(tmp_path, cable, stiffness):
-    from cablexsec.analysis.fatigue import curvature_path_out_of_plane_ratio
+    from cablexsec.analysis.fatigue import (
+        _near_planar_switch,
+        curvature_path_out_of_plane_ratio,
+    )
 
     runs = _runs(tmp_path, stiffness)
     result, _ = _run(cable, runs, OPTIONS, tmp_path / "o")
@@ -126,6 +129,12 @@ def test_each_run_records_its_friction_models(tmp_path, cable, stiffness):
             assert record["out_of_plane_ratio"] == pytest.approx(
                 curvature_path_out_of_plane_ratio(kx, ky), rel=1e-12
             )
+            # The other model is evaluated only near the switch of "auto".
+            comparison = record["friction_model_comparison"]
+            assert bool(comparison) == _near_planar_switch(record["out_of_plane_ratio"])
+            for layer, entry in comparison.items():
+                assert entry["model"] != record["friction_models"][layer]
+                assert entry["damage_ratio"] is None or entry["damage_ratio"] >= 0.0
     on_disk = json.loads((tmp_path / "o" / "manifest.json").read_text("utf-8"))
     assert (
         on_disk["results"]["a"]["runs"]["ss0"]["friction_models"]

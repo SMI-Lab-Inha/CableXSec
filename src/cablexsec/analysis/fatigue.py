@@ -61,7 +61,7 @@ import math
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, Self
 
 import numpy as np
 import rainflow
@@ -145,9 +145,10 @@ DistributedBound = Literal["signed", "uniform"]
 #: Out-of-plane ratio (:func:`curvature_path_out_of_plane_ratio`) at or below
 #: which ``friction_model="auto"`` treats a curvature path as planar.
 PLANAR_PATH_TOLERANCE = 1e-3
-#: ``friction_model="auto"`` warns (:class:`FrictionModelProximityWarning`)
-#: when the out-of-plane ratio lies within this factor of
-#: :data:`PLANAR_PATH_TOLERANCE`, either side.
+#: ``friction_model="auto"`` evaluates both applicable models, reports their
+#: disagreement (:class:`FrictionModelComparison`) and warns
+#: (:class:`FrictionModelProximityWarning`) when the out-of-plane ratio lies
+#: within this factor of :data:`PLANAR_PATH_TOLERANCE`, either side.
 PLANAR_SWITCH_PROXIMITY = 10.0
 #: Smallest range about the mean, relative to the largest curvature, against
 #: which :func:`curvature_path_out_of_plane_ratio` judges a path. Six
@@ -177,6 +178,7 @@ __all__ = [
     "PLANAR_PATH_TOLERANCE",
     "FatigueLayer",
     "FatigueResult",
+    "FrictionModelComparison",
     "WireStressField",
     "wire_stress_field",
     "compute_fatigue",
@@ -370,8 +372,13 @@ def _near_planar_switch(out_of_plane: float) -> bool:
     )
 
 
-def _proximity_note(out_of_plane: float, chosen: str) -> str:
-    return (
+def _proximity_note(
+    out_of_plane: float,
+    chosen: str,
+    comparison: Mapping[str, FrictionModelComparison] | None = None,
+    unavailable: Mapping[str, str] | None = None,
+) -> str:
+    note = (
         f"friction_model='auto' chose {chosen} at a curvature path out-of-plane "
         f"ratio {out_of_plane:.3g}, within a factor of "
         f"{PLANAR_SWITCH_PROXIMITY:g} of its switch at {PLANAR_PATH_TOLERANCE:g} "
@@ -380,14 +387,63 @@ def _proximity_note(out_of_plane: float, chosen: str) -> str:
         "a planar path, so the damage steps there; choose the model explicitly "
         "or report both"
     )
+    if comparison:
+        note += "; the other model gives " + ", ".join(
+            f"{c.damage_ratio:.3g} times the largest damage of {name} ({c.model})"
+            for name, c in comparison.items()
+        )
+    if unavailable:
+        note += "; the other model could not be evaluated for " + ", ".join(
+            f"{name} ({why})" for name, why in unavailable.items()
+        )
+    return note
 
 
-def _warn_auto_proximity(out_of_plane: float, chosen: str, stacklevel: int) -> None:
+def _warn_auto_proximity(
+    out_of_plane: float,
+    chosen: str,
+    stacklevel: int,
+    comparison: Mapping[str, FrictionModelComparison] | None = None,
+    unavailable: Mapping[str, str] | None = None,
+) -> None:
     warnings.warn(
-        _proximity_note(out_of_plane, chosen),
+        _proximity_note(out_of_plane, chosen, comparison, unavailable),
         FrictionModelProximityWarning,
         stacklevel=stacklevel + 1,
     )
+
+
+def _comparison_model(
+    model: str,
+    reason: str,
+    spec: HelicalLayerSpec,
+    stick_modulus_Pa: FloatArray | None,
+    friction_law: FrictionLaw | None,
+    kappa_x: FloatArray,
+    kappa_y: FloatArray,
+    contact_pressure_Pa: FloatArray | None,
+    max_increment: float,
+) -> str | None:
+    """The model ``"auto"`` did not choose for a layer, if it applies there.
+
+    A layer that kept the direction-tied model because the distributed model
+    does not cover it (``reason``) has no comparison."""
+    if model == "distributed":
+        return "direction_tied"
+    if reason:
+        return None
+    other, why = _resolve_friction_model(
+        "auto",
+        spec,
+        math.inf,
+        stick_modulus_Pa,
+        friction_law,
+        kappa_x,
+        kappa_y,
+        contact_pressure_Pa,
+        max_increment,
+    )
+    return other if other == "distributed" and not why else None
 
 
 def _warn_auto_fallback(name: str, reason: str, stacklevel: int) -> None:
@@ -810,6 +866,33 @@ class FatigueLayer:
 
 
 @dataclass(frozen=True)
+class FrictionModelComparison:
+    """The other armour friction model of a layer where ``friction_model="auto"``
+    decided within :data:`PLANAR_SWITCH_PROXIMITY` of its switch.
+
+    ``model`` is the model ``"auto"`` did not choose, ``damage_max`` the largest
+    fibre bulk damage of the layer with that model and ``chosen_damage_max`` the
+    same with the chosen model, both over the evaluated wires and with the
+    termination stress factor where the layer declares one. ``damage_ratio`` is
+    ``damage_max / chosen_damage_max``: one when both are zero, infinite when only
+    the chosen damage is zero.
+    """
+
+    model: str
+    damage_max: float
+    chosen_damage_max: float
+    damage_ratio: float
+
+    @classmethod
+    def of(cls, model: str, damage_max: float, chosen_damage_max: float) -> Self:
+        if chosen_damage_max > 0.0:
+            ratio = damage_max / chosen_damage_max
+        else:
+            ratio = math.inf if damage_max > 0.0 else 1.0
+        return cls(model, damage_max, chosen_damage_max, ratio)
+
+
+@dataclass(frozen=True)
 class FatigueResult:
     """Per-wire fatigue damage and fixed-fibre bulk damage.
 
@@ -842,6 +925,13 @@ class FatigueResult:
     assessed with (the choice of ``friction_model="auto"`` included) and
     ``curvature_path_out_of_plane_ratio`` the planarity measure it was chosen
     on (:func:`curvature_path_out_of_plane_ratio`).
+
+    ``friction_model_comparison`` holds, for ``friction_model="auto"`` within
+    :data:`PLANAR_SWITCH_PROXIMITY` of its switch, the damage of every layer
+    with the model ``"auto"`` did not choose (:class:`FrictionModelComparison`):
+    near the switch both applicable models are evaluated and their disagreement
+    reported. It is empty elsewhere and for an explicit model; the damage fields
+    are those of the chosen model.
     """
 
     D_bulk_per_wire: dict[str, FloatArray]
@@ -871,6 +961,9 @@ class FatigueResult:
     wire_azimuth_deg: dict[str, FloatArray] = field(default_factory=dict)
     friction_model_per_layer: dict[str, str] = field(default_factory=dict)
     curvature_path_out_of_plane_ratio: float = math.nan
+    friction_model_comparison: dict[str, FrictionModelComparison] = field(
+        default_factory=dict
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1723,6 +1816,86 @@ def _contact_force_histories(
 # --------------------------------------------------------------------------- #
 # Full pipeline                                                                #
 # --------------------------------------------------------------------------- #
+def _bulk_fibre_damage(
+    field: WireStressField,
+    layer: FatigueLayer,
+    n_eval: int,
+    fibre_angles: NDArray[np.floating[Any]],
+    count_from: int,
+    compiled: bool,
+) -> tuple[FloatArray, FloatArray]:
+    """Bulk Miner damage of every evaluated wire and fibre, without and with the
+    termination stress factor (the same array when the factor is one)."""
+    spec = layer.spec
+    n_fibres = fibre_angles.size
+    fibre_damage = np.empty((n_eval, n_fibres))
+    amplified_damage = np.empty_like(fibre_damage)
+    corrected = needs_correction(layer.sn_bulk, layer.mean_stress, layer.component_scf)
+    thickness = layer.thickness_m or (
+        2.0 * math.sqrt(spec.A_wire_m2 / math.pi)
+        if spec.section is None
+        else 2.0 * spec.section.half_thickness_m
+    )
+    amplify = layer.termination and layer.SCF != 1.0
+    # Compiled counter, uncorrected curve: every fibre in one fused pass.
+    fused = not corrected and compiled
+    if fused:
+        _fused_fibre_damage(
+            field,
+            fibre_angles,
+            count_from,
+            layer,
+            amplify,
+            fibre_damage,
+            amplified_damage,
+        )
+    for j, theta in enumerate(() if fused else fibre_angles):
+        if not corrected:
+            history = field.at_fibre(theta)
+            if count_from:
+                history = history[:, count_from:]
+            fibre_damage[:, j] = _miner_damage_rows(
+                history, layer.sn_bulk, layer.sigma_UTS_Pa, 1.0, compiled
+            )
+            amplified_damage[:, j] = (
+                _miner_damage_rows(
+                    history, layer.sn_bulk, layer.sigma_UTS_Pa, layer.SCF, compiled
+                )
+                if amplify
+                else fibre_damage[:, j]
+            )
+            continue
+        # User S-N options: component SCFs, mean-stress correction and
+        # the curve's thickness factor (sn_assessment).
+        history = (
+            field.scf_fibre(float(theta), layer.component_scf)
+            if layer.component_scf is not None and not layer.component_scf.is_identity
+            else field.at_fibre(theta)
+        )
+        if count_from:
+            history = history[:, count_from:]
+        fibre_damage[:, j] = corrected_damage_rows(
+            history,
+            layer.sn_bulk,
+            mean_stress=layer.mean_stress,
+            thickness_m=thickness,
+            compiled=compiled,
+        )
+        amplified_damage[:, j] = (
+            corrected_damage_rows(
+                history,
+                layer.sn_bulk,
+                mean_stress=layer.mean_stress,
+                stress_factor=layer.SCF,
+                thickness_m=thickness,
+                compiled=compiled,
+            )
+            if amplify
+            else fibre_damage[:, j]
+        )
+    return fibre_damage, amplified_damage
+
+
 def _fused_fibre_damage(
     field: WireStressField,
     fibre_angles: NDArray[np.floating[Any]],
@@ -2137,14 +2310,10 @@ def compute_fatigue(
     out_of_plane = curvature_path_out_of_plane_ratio(kx, ky)
     chosen_model: dict[str, str] = {}
     fallback_reason: dict[str, str] = {}
-    if friction_model == "auto" and _near_planar_switch(out_of_plane):
-        _warn_auto_proximity(
-            out_of_plane,
-            "the direction-tied model"
-            if out_of_plane <= PLANAR_PATH_TOLERANCE
-            else "the distributed model where it applies",
-            stacklevel=2,
-        )
+    compare_models = friction_model == "auto" and _near_planar_switch(out_of_plane)
+    comparison: dict[str, FrictionModelComparison] = {}
+    # Layers whose comparison model failed (it does not abort the chosen one).
+    unavailable: dict[str, str] = {}
     if count_from:
         for layer in layers:
             if (layer.swt_const is not None and layer.contact_p0_Pa > 0.0) or (
@@ -2182,34 +2351,43 @@ def compute_fatigue(
             if termination is None or isinstance(termination, TerminationSpec)
             else termination.get(name)
         )
+        field_inputs: dict[str, Any] = {
+            "thermal_stress_Pa": None
+            if thermal_stress_Pa is None
+            else thermal_stress_Pa.get(name),
+            "contact_pressure_Pa": layer_pressure,
+            "axial_strain": axial_strain,
+            "normal_stress_Pa": None
+            if normal_stress_Pa is None
+            else normal_stress_Pa[name],
+            "wire_modulus_Pa": None
+            if wire_modulus_Pa is None
+            else wire_modulus_Pa[name],
+            "stick_modulus_Pa": layer_stick,
+            "direction_hold_fraction": direction_hold_fraction,
+            "distributed_nodes_per_pitch": _layer_nodes(
+                distributed_nodes_per_pitch, name
+            ),
+            "distributed_max_increment": distributed_max_increment,
+            "distributed_bound": distributed_bound,
+            "termination": layer_termination,
+            "progressive": progressive,
+            "keep_friction": layer.component_scf is not None
+            and not layer.component_scf.is_identity,
+            "friction_law": friction_law,
+            "time_s": time_s,
+            "wires": selected[name],
+            "twist_rate_per_m": twist,
+            "axial_twist_coupling_Nm": axial_twist_coupling_Nm,
+        }
         field = wire_stress_field(
             layer,
             kx,
             ky,
             tension_N,
             EA_full_N,
-            None if thermal_stress_Pa is None else thermal_stress_Pa.get(name),
-            layer_pressure,
-            axial_strain=axial_strain,
-            normal_stress_Pa=None
-            if normal_stress_Pa is None
-            else normal_stress_Pa[name],
-            wire_modulus_Pa=None if wire_modulus_Pa is None else wire_modulus_Pa[name],
-            stick_modulus_Pa=layer_stick,
-            direction_hold_fraction=direction_hold_fraction,
             friction_model=model,  # type: ignore[arg-type]
-            distributed_nodes_per_pitch=_layer_nodes(distributed_nodes_per_pitch, name),
-            distributed_max_increment=distributed_max_increment,
-            distributed_bound=distributed_bound,
-            termination=layer_termination,
-            progressive=progressive,
-            keep_friction=layer.component_scf is not None
-            and not layer.component_scf.is_identity,
-            friction_law=friction_law,
-            time_s=time_s,
-            wires=selected[name],
-            twist_rate_per_m=twist,
-            axial_twist_coupling_Nm=axial_twist_coupling_Nm,
+            **field_inputs,
         )
         if field.termination is not None and layer_termination is not None:
             clamp_summary[name] = _clamp_summary(layer_termination, field.termination)
@@ -2217,74 +2395,44 @@ def compute_fatigue(
         wires = selected[name]
         rows = np.arange(spec.n_wires, dtype=np.int64) if wires is None else wires
         n_eval = rows.size
-        fibre_damage = np.empty((n_eval, n_fibres))
-        amplified_damage = np.empty_like(fibre_damage)
-        corrected = needs_correction(
-            layer.sn_bulk, layer.mean_stress, layer.component_scf
+        fibre_damage, amplified_damage = _bulk_fibre_damage(
+            field, layer, n_eval, fibre_angles, count_from, compiled
         )
-        thickness = layer.thickness_m or (
-            2.0 * math.sqrt(spec.A_wire_m2 / math.pi)
-            if spec.section is None
-            else 2.0 * spec.section.half_thickness_m
+        other = (
+            _comparison_model(
+                model,
+                reason,
+                spec,
+                layer_stick,
+                friction_law,
+                kx,
+                ky,
+                layer_pressure,
+                distributed_max_increment,
+            )
+            if compare_models
+            else None
         )
-        amplify = layer.termination and layer.SCF != 1.0
-        # Compiled counter, uncorrected curve: every fibre in one fused pass.
-        fused = not corrected and compiled
-        if fused:
-            _fused_fibre_damage(
-                field,
-                fibre_angles,
-                count_from,
-                layer,
-                amplify,
-                fibre_damage,
-                amplified_damage,
-            )
-        for j, theta in enumerate(() if fused else fibre_angles):
-            if not corrected:
-                history = field.at_fibre(theta)
-                if count_from:
-                    history = history[:, count_from:]
-                fibre_damage[:, j] = _miner_damage_rows(
-                    history, layer.sn_bulk, layer.sigma_UTS_Pa, 1.0, compiled
+        if other is not None:
+            try:
+                other_field = wire_stress_field(
+                    layer,
+                    kx,
+                    ky,
+                    tension_N,
+                    EA_full_N,
+                    friction_model=other,  # type: ignore[arg-type]
+                    **field_inputs,
                 )
-                amplified_damage[:, j] = (
-                    _miner_damage_rows(
-                        history, layer.sn_bulk, layer.sigma_UTS_Pa, layer.SCF, compiled
-                    )
-                    if amplify
-                    else fibre_damage[:, j]
+                _, other_damage = _bulk_fibre_damage(
+                    other_field, layer, n_eval, fibre_angles, count_from, compiled
                 )
-                continue
-            # User S-N options: component SCFs, mean-stress correction and
-            # the curve's thickness factor (sn_assessment).
-            history = (
-                field.scf_fibre(float(theta), layer.component_scf)
-                if layer.component_scf is not None
-                and not layer.component_scf.is_identity
-                else field.at_fibre(theta)
-            )
-            if count_from:
-                history = history[:, count_from:]
-            fibre_damage[:, j] = corrected_damage_rows(
-                history,
-                layer.sn_bulk,
-                mean_stress=layer.mean_stress,
-                thickness_m=thickness,
-                compiled=compiled,
-            )
-            amplified_damage[:, j] = (
-                corrected_damage_rows(
-                    history,
-                    layer.sn_bulk,
-                    mean_stress=layer.mean_stress,
-                    stress_factor=layer.SCF,
-                    thickness_m=thickness,
-                    compiled=compiled,
+            except CableInputError as error:
+                unavailable[name] = f"{other}: {error}"
+            else:
+                comparison[name] = FrictionModelComparison.of(
+                    other, float(np.max(other_damage)), float(np.max(amplified_damage))
                 )
-                if amplify
-                else fibre_damage[:, j]
-            )
         critical_indices = _first_maximum(fibre_damage)
         db = fibre_damage[np.arange(n_eval), critical_indices]
         d_fibre[name] = fibre_damage
@@ -2374,6 +2522,15 @@ def compute_fatigue(
             d_total[name] = adjusted_db + df
         if not np.isfinite(d_total[name]).all():
             raise CableInputError("fatigue damage exceeds floating-point range")
+
+    if compare_models:
+        _warn_auto_proximity(
+            out_of_plane,
+            ", ".join(f"{n}: {m}" for n, m in chosen_model.items()),
+            stacklevel=2,
+            comparison=comparison,
+            unavailable=unavailable,
+        )
 
     # Critical wire across all layers.
     crit_layer, crit_k, crit_val = "", 0, -1.0
@@ -2498,7 +2655,13 @@ def compute_fatigue(
             distributed_bound,
         )
     prov = _friction_model_provenance(
-        prov, friction_model, out_of_plane, chosen_model, fallback_reason
+        prov,
+        friction_model,
+        out_of_plane,
+        chosen_model,
+        fallback_reason,
+        comparison,
+        unavailable,
     )
     if friction_model == "progressive":
         settings = progressive or ProgressiveFriction()
@@ -2577,6 +2740,7 @@ def compute_fatigue(
         },
         friction_model_per_layer=dict(chosen_model),
         curvature_path_out_of_plane_ratio=out_of_plane,
+        friction_model_comparison=dict(comparison),
     )
 
 
@@ -2745,8 +2909,11 @@ def _friction_model_provenance(
     out_of_plane: float,
     chosen: Mapping[str, str],
     fallback: Mapping[str, str],
+    comparison: Mapping[str, FrictionModelComparison] | None = None,
+    unavailable: Mapping[str, str] | None = None,
 ) -> Provenance:
-    """Record the friction model of every layer and the path planarity."""
+    """Record the friction model of every layer, the path planarity and, near
+    the switch of ``"auto"``, the damage of the other model."""
     method = prov.method
     limitations = list(prov.limitations)
     planar = out_of_plane <= PLANAR_PATH_TOLERANCE
@@ -2767,6 +2934,8 @@ def _friction_model_provenance(
                 _proximity_note(
                     out_of_plane,
                     ", ".join(f"{n}: {m}" for n, m in chosen.items()),
+                    comparison,
+                    unavailable,
                 )
             )
     tied = [name for name in fallback if chosen[name] == "direction_tied"]

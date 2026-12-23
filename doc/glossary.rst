@@ -1324,7 +1324,7 @@ Terms and abbreviations
       ``UnvalidatedModelWarning``, ``TransverseMapWarning``, ``FrictionModelFallbackWarning``
       (``friction_model="auto"`` kept the direction-tied law on a non-planar path) and
       ``FrictionModelProximityWarning`` (``"auto"`` decided within a factor of ten of its
-      planarity switch). The
+      planarity switch; it quotes the damage of the other model). The
       ``FutureWarning`` ``DirectionTiedFrictionWarning``, which announced the change of the
       fatigue default to ``"auto"``, is no longer emitted since 0.3.0.
 

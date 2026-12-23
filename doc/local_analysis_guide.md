@@ -399,6 +399,16 @@ read-only snapshots; edit with `dataclasses.replace`.
   `compute_fatigue(..., axial_strain=strain, contact_tension_history_N=force)`
   with, for example, `force = strain * EA_fixed`, gives the damage of
   `tension_N=force`.
+- **Sample spacing**: the friction state is updated at the samples, each step a
+  straight segment in curvature and tension. On a planar path at constant
+  tension the damage does not depend on the spacing. On a biaxial path, or with
+  a varying tension, the curvature direction and the friction capacity change
+  within a step, and the damage depends on the spacing. On the bundled cables,
+  a record with 35 and 50 samples per cycle gave a governing damage 0.4 % to
+  7.2 % below that of the same record refined 64 times by linear
+  interpolation; refined 8 times, it was within 1 %
+  ([verification.md](verification.md#sampling-convergence)). Check the
+  damage of a governing section by refining its record.
 
 CableDyn runs are read section by section with `read_cabledyn_sections` and
 evaluated over sea states with `run_sea_state_batch`; see
@@ -1735,10 +1745,15 @@ the same functions run uncompiled.
   one, the largest difference near five times the onset; the step at the
   switch is that difference. When the
   ratio lies within a factor of ten of the switch (`1e-4` to `1e-2`,
-  `PLANAR_SWITCH_PROXIMITY`), `"auto"` warns
-  (`FrictionModelProximityWarning`) and the provenance carries the same
-  limitation. In a parametric or sensitivity study near the switch, set the
-  model explicitly or report both. A nearly constant curvature rounded in an
+  `PLANAR_SWITCH_PROXIMITY`), `"auto"` also evaluates every layer with the
+  model it did not choose, where that model applies, and reports the
+  disagreement: `FatigueResult.friction_model_comparison` gives per layer the
+  other model, the largest damage with each model and their ratio
+  (`FrictionModelComparison`), and the warning
+  (`FrictionModelProximityWarning`) and the provenance quote the ratios. The
+  damage fields stay those of the chosen model, and the evaluation costs a
+  second friction solution of those layers. In a parametric or sensitivity
+  study near the switch, set the model explicitly or report both. A nearly constant curvature rounded in an
   output file (ratio up to 7.1e-4, above) can fall in this band too.
 - `"distributed"`: the friction force is solved along one pitch of the helix
   with interface shear stiffness `k̂ = ξ/(1 − ξ)` and the capstan bound
@@ -1987,7 +2002,7 @@ term is added on request:
 ```python
 result = cx.compute_conductor_fatigue(
     cable, kx, ky, tension_N=tension, trellis_fretting=True,
-    critical_distance=cx.CriticalDistanceSpec(threshold_MPa_sqrt_m=3.8),  # default
+    critical_distance=cx.CriticalDistanceSpec(threshold_MPa_sqrt_m=2.55),  # default
     contact_yield_Pa=300e6,          # default; pass the conductor's own value
 )
 print(result.D_fretting_per_ring, result.critical_distance_m, result.trellis_face)
@@ -1997,11 +2012,14 @@ The default trellis rule is the point method of critical distances: at every
 crossing of oppositely laid rings the contact after plastic indentation (mean
 pressure 3σ_y) and the sliding traction are added to the bulk stress at depth
 L/2, `L = (1/π)(ΔK_th/Δσ₀)²` with Δσ₀ the curve's range at 10⁷ cycles and
-ΔK_th = 3.8 MPa√m (band 2.1–3.8, Tromans and Sun 1996), and every plane is
-counted with the same SWT correction and curve. The ring damage is the larger
-of the bulk and the trellis value. On the Nasution tests it changes the lives
-by at most a factor of two, because the indented crossings are narrower than
-the material length.
+ΔK_th = 2.55 MPa√m (full-hard ETP copper at R = 0.1, Liaw et al. 1982;
+annealed-copper values do not apply to conductor wire), and every plane is
+counted with the same SWT correction and curve. The bulk stress is that of the
+face at that depth: the wire's own bending is linear across the wire, so it is
+scaled by (1 − L/d) on the outward face and changes sign on the inward face.
+The ring damage is the larger of the bulk and the trellis value. On the
+Nasution tests it changes the lives by at most a factor of two, because the
+indented crossings are narrower than the material length.
 
 The legacy rule of gap 1.3c, `trellis_model="surface_swt"`, emits
 `UnvalidatedModelWarning`. Where neighbouring rings are laid in
@@ -2559,7 +2577,7 @@ elastic-analysis strain `σ_el/E`, taken as imposed (strain controlled).
 | Copper strain-life sets | `copper_poon2022` (published, Karlsen 2010 data) and `copper_annealed_mus_derived` (modified universal slopes on E 115 GPa, Karlsen 2010; `S_u` 235 MPa, Wan et al. 2022; reduction of area 0.725, Jiang et al. 2023) |
 | Copper fretting knock-down | no plain-versus-fretting copper data; `copper_nishioka_hirakawa` stays the steel relation, labelled assumed |
 | Mean in-air S–N of round galvanised armour wire | not published in the library (OC2017 gives a design curve for flat wire, m = 6, log a 20.5; DNV-RP-C203 HS mean curve is for forgings); none registered |
-| `copper_stranded` μ 0.25 | Poon et al. (2022) contains no 0.25; relabelled as an assumption with bound 0.1–0.5 (Nasution et al. 2014b measured 0.2); value and results unchanged |
+| `copper_stranded` μ 0.25 | Poon et al. (2022) contains no 0.25; relabelled as an assumption with bound 0.1–0.5 (Nasution et al. 2014a measured 0.2); value and results unchanged |
 
 ### 13.8 Thies (2016) with the restrictor kinematics
 

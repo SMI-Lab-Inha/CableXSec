@@ -32,7 +32,7 @@ from dataclasses import astuple, dataclass
 from functools import partial
 from pathlib import Path
 from types import ModuleType
-from typing import IO
+from typing import IO, Any
 
 import numpy as np
 
@@ -1388,9 +1388,53 @@ def _slip_scale_identities(menard: CableData) -> tuple[float, float, float]:
     return homogeneity, group, deviation / residual
 
 
+def _zeidan_true_axis_row(zd: Any, z_id_rows: object) -> Row:
+    """Row Z-EI-T (registered 2026-12-22): Z-EI with both slopes on the true
+    curvature; the rig check of the factor and the model ratio reported."""
+    assert z_id_rows is None or isinstance(z_id_rows, dict)
+    ei = zd.z_ei_true(z_id_rows)
+    stick_map, slip_map, rig = ei["stick_true_Nm2"], ei["slip_true_Nm2"], ei["rig"]
+    assert isinstance(stick_map, dict) and isinstance(slip_map, dict)
+    assert isinstance(rig, dict)
+    stick = [v for pair in stick_map.values() for v in pair]
+    slip = list(slip_map.values())
+    recovered = max(
+        abs(v[key] / v["expected_plotted"] - 1.0)
+        for table in rig.values()
+        for v in table.values()
+        for key in ("slip_plotted", "stick_plotted")
+    )
+    # A printed bound, not the round-off itself, keeps the report the same on
+    # every platform.
+    if recovered > 1e-9:
+        raise AssertionError(f"rig recovery of EI/1.425 off by {recovered:.3g}")
+    ratio = ei["model_plotted_to_true"]
+    model = (
+        "model ratio not available (Z-ID not identified)"
+        if not isinstance(ratio, dict)
+        else "model plotted/true at the reversals "
+        + "/".join(f"{ratio[a]:.3f}" for a in zd.AMPLITUDES_MM)
+    )
+    return Row(
+        "2",
+        "Z-EI-T",
+        "Zeidan (2025) four-point test: Z-EI with the measured stick secant and "
+        "slip slope both on the true curvature (x1.425, reading R2); registered "
+        "2026-12-22 with the outcome known, not independent (parameter-free)",
+        "stick secant <= EI_max and slip slope >= EI_min at 30-60 mm",
+        f"stick {min(stick) / 1e3:.0f}-{max(stick) / 1e3:.0f} vs EI_max "
+        f"{float(ei['ei_max_Nm2']) / 1e3:.1f} kN·m²; slip "
+        f"{min(slip) / 1e3:.2f}-{max(slip) / 1e3:.2f} vs EI_min "
+        f"{float(ei['ei_min_Nm2']) / 1e3:.2f} kN·m²; elastic EI_min and EI_max "
+        f"sections in the rig read EI/1.425 within 1e-9; {model}",
+        "PASS" if ei["pass"] else "FAIL",
+    )
+
+
 def _zeidan_rows() -> list[Row]:
-    """Rows Z-EI and Z-ID: the Zeidan (2025) four-point loops of a 112 mm
-    cable (registered targets in doc/benchmarks.md; check_zeidan2025.py)."""
+    """Rows Z-EI, Z-EI-T and Z-ID: the Zeidan (2025) four-point loops of a
+    112 mm cable (registered targets in doc/benchmarks.md;
+    check_zeidan2025.py)."""
     import check_zeidan2025 as zd  # noqa: PLC0415
 
     ei = zd.z_ei()
@@ -1417,6 +1461,7 @@ def _zeidan_rows() -> list[Row]:
         )
     ]
     out = zd.z_id()
+    rows.append(_zeidan_true_axis_row(zd, out["rows"]))
     ident = out["identification"]
     assert isinstance(ident, zd.Identification)
     target = "40 mm branch RMSE < 5%; 30, 50, 60 mm work within 20%, RMSE < 10%, moment range within 10%"

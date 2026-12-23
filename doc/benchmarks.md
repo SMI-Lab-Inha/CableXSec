@@ -100,7 +100,7 @@ model) is the full construction.
 | Global–local consistency, floating-wind application | I | Full-slip results are upper estimates |
 | Laid-core friction (gap R1b), Ménard and Cartraud (2023) six ranges | M | FAIL (BM1-ID, gated). With the transferred 0.3 MPa the cores raise the work (range (b) +30.2 %); identified on (b) with the full accounting, predictions (a) and (c) outside the registered target (+28.5, +26.2 %), (d)–(f) within 16 % |
 | Laid-core law, distributed form and contact loads that follow the tension (CF-D, CF-T) | A, I | PASS except CF-D-slip (1.02e-4 against 1e-4 at the default stations: station quadrature, documented) |
-| Zeidan (2025) four-point loops, 112 mm three-core cable (Z-EI, Z-ID) | M | Diagnosed on for the shear-stack rule, not independent. Z-EI PASS: measured stick secant 141–240 kN·m² below the no-slip EI_max of 311.1 kN·m² (armour ξ 0.832/1.000; 12.0 kN·m² and ξ 0.009/0.016 before the series stack stopped counting the 8.75 mm EPR of the cores). Z-ID FAIL: P0 759.8 kPa identified on the 40 mm work; predicted work +10.4 to −9.6 %, but branch RMSE 13.7–15.4 % and moment range −33 to −46 % (slip slope near EI_min). Measured curvature axis is the loading-point formula applied to the mid-span deflection (+26 to +29 % on the central curvature of the source's Fig. 18) |
+| Zeidan (2025) four-point loops, 112 mm three-core cable (Z-EI, Z-ID) | M | Diagnosed on for the shear-stack rule, not independent. Z-EI FAIL narrowly: measured stick secant 141–240 kN·m² below the no-slip EI_max of 311.1 kN·m² (armour ξ 0.832/1.000; 12.0 kN·m² and ξ 0.009/0.016 before the series stack stopped counting the 8.75 mm EPR of the cores), but the slip slope on the plotted curvature, 8.65–9.70 kN·m², below EI_min 10.09 kN·m² with the bonded outer face. Z-EI-T (registered 2026-12-22 with the outcome known) puts both slopes on the true curvature (×1.425) and passes (slip 12.32–13.82 kN·m²). Z-ID FAIL: P0 759.8 kPa identified on the 40 mm work; predicted work +10.4 to −9.6 %, but branch RMSE 13.7–15.4 % and moment range −33 to −46 % (slip slope near EI_min). Measured curvature axis is the loading-point formula applied to the mid-span deflection (+26 to +29 % on the central curvature of the source's Fig. 18) |
 | Fretting regime and wear (gap 3.1): Mindlin/Cattaneo closed forms, Fouvry ratios, limits, rotation | A | PASS |
 | Fretting transition, Fouvry et al. (1995) Table 4 | MM | PASS with the printed shear moduli; 1.6–1.7 × the measurements with G = E/2(1 + ν) (stated) |
 | Fretting wear volume, crossed steel wires (Poon et al. 2024; Cruzado et al. 2013) | M | PASS (consistency: coefficient identified on the same tests) |
@@ -693,6 +693,30 @@ and (iii) with no declared clamping state and zero tension (S0) the cores
 carry no friction moment, so that the default changes nothing where it has no
 input.
 
+### Z-EI-T: the bounds on one curvature axis (registered 2026-12-22)
+
+Registered on 2026-12-22, 11:32 KST, in a commit of its own, before the row
+was computed. It is **not** independent and its outcome was known at
+registration. Z-EI compares the stick secant on the true central curvature
+(×1.425, reading R2) but the slip slope on the plotted curvature; the
+0.3.2 release notes record the inconsistency. Z-EI keeps its registered
+definition and result (FAIL). Z-EI-T compares both on the true curvature with
+the same factor, and the plotted-axis values of Z-EI (slip 8.65–9.70 kN·m²,
+EI_min 10.09 kN·m²) already gave 12.3–13.8 kN·m² against 10.09 kN·m² before
+registration.
+
+| ID | Quantity | Target | Gated |
+| --- | --- | --- | --- |
+| Z-EI-T | Bounds, parameter-free, on the true central curvature: the measured stick secant (from each reversal over 30 % of the moment range) and the measured slip slope (ascending branch, κ from 0 to 0.8 of the amplitude), each multiplied by the elastic factor of reading R2 (1.425); stick ≤ EI_max and slip ≥ EI_min | both hold at every amplitude (30, 40, 50, 60 mm) | yes |
+| — | The factor checked in the rig: elastic sections of EI_min and EI_max simulated in the four-point arrangement (reading R2, the test's own reduction), their plotted slip slope and stick secant against EI / 1.425 | — | reported |
+| — | Plotted-to-true curvature ratio of the packaged model (P0 of Z-ID) at the reversal of each amplitude, where the span slips | — | reported |
+
+The elastic factor holds where the whole span is elastic. Where the span slips,
+the deflection-to-curvature ratio of the rig can differ; the second reported
+row gives the model's ratio, which depends on the identified pressure and is
+therefore not gated.
+
+
 ### Results against the registered targets
 
 Z-EI and Z-ID were used to find the shear-stack defect (section "Yun shear
@@ -706,7 +730,8 @@ Since 2026-11-19 (support-cut shear stack, armour ξ 0.832 / 1.000):
 
 | ID | Result | Status |
 | --- | --- | --- |
-| Z-EI | Measured stick secant ×1.425: 141–240 kN·m² against the no-slip EI_max of 311.1 kN·m²; plane-section reference 335 kN·m². Measured slip slope 8.65–9.70 kN·m² against EI_min 2.72 kN·m² | PASS (diagnosed on) |
+| Z-EI | Measured stick secant ×1.425: 141–240 kN·m² against the no-slip EI_max of 311.1 kN·m²; plane-section reference 335 kN·m². Measured slip slope 8.65–9.70 kN·m² (plotted curvature) against EI_min 2.72 kN·m² here; 10.09 kN·m² with the bonded outer face of gap G8, under which the row fails (section "Gap G8 after 0.2.0") | PASS here; FAIL with G8 (diagnosed on) |
+| Z-EI-T (registered 2026-12-22, outcome known) | Both slopes ×1.425: stick 141–240 kN·m² against EI_max 311.1 kN·m²; slip 12.32–13.82 kN·m² against EI_min 10.09 kN·m² (G8). Elastic EI_min and EI_max sections in the rig read EI/1.425 (7.084 and 218.38 kN·m²) at every amplitude; the model's plotted-to-true ratio at the reversals (P0 of Z-ID, the span slipping) is 1.329 / 1.343 / 1.354 / 1.363 at 30 / 40 / 50 / 60 mm, 4–7 % below the elastic factor, and with it the slip slope would be 11.79–12.90 kN·m², still above EI_min (reported, not gated) | PASS (not independent) |
 | Z-ID | P0 759.8 kPa identified on the 40 mm work (branch RMSE 13.7 %, target < 5 %); 30 / 50 / 60 mm work +10.4 / −5.1 / −9.6 %, RMSE 14.2 / 14.7 / 15.4 %, moment range −32.6 / −43.2 / −45.5 % | FAIL (diagnosed on) |
 
 Reported variants (packaged law, reading R2 unless stated):
@@ -1190,6 +1215,14 @@ Code `cablexsec/analysis/conductor_fatigue.py`
 tests `tests/test_conductor_fatigue.py`; guide
 [local_analysis_guide.md](local_analysis_guide.md) Section 10. Nothing fitted.
 
+Sources of the conductor sections: Nasution et al. (2013), Int. J. Fatigue
+47, 244–258 (95 mm² tests); Nasution et al. (2014a), Int. J. Fatigue 59,
+114–128 (95 mm² FE, measured wire friction), with its corrigendum in Int. J.
+Fatigue 68, 302–303 (doi:10.1016/j.ijfatigue.2014.06.005: Figs 26, 27, 29 and
+31, the actual longitudinal stress range 241 → 292 MPa and two predicted
+lives, none of them used here); Nasution et al. (2014b), Mar. Struct. 39,
+225–254 (300 mm² tests and FE).
+
 Contact model as corrected: crossing force from the interface line load and
 the crossing density (Raoof and Hobbs 1988, Eqs. 23–25; unchanged, 177.6 N
 and 41.9 N for the 300 mm² conductor at 30 kN); tangential force from the
@@ -1335,22 +1368,32 @@ The default conductor assessment is unchanged (gap CF2).
 
 | Case | Test | Heavy compaction | Light compaction |
 | --- | --- | --- | --- |
-| A1 300 mm², ρ 3 m | 2.32 × 10⁵ | ×2.05, ring 1 | ×2.14, ring 1 |
-| A2 300 mm², ρ 6.5 m | 8.32 × 10⁵ | ×2.15, ring 1 | ×2.24, ring 1 |
-| B1 95 mm², ρ 1.5 m | 1.28 × 10⁵ | ×4.14, ring 2 | ×4.75, ring 1 |
-| B2 95 mm², ρ 3 m | 1.32 × 10⁶ | ×9.02, ring 1 | ×9.45, ring 1 |
-| Trends A2/A1 (3.6), B2/B1 (10.3) | | 3.74, 22.5 | 3.73, 20.5 |
+| A1 300 mm², ρ 3 m | 2.32 × 10⁵ | ×2.17, ring 1 | ×2.27, ring 1 |
+| A2 300 mm², ρ 6.5 m | 8.32 × 10⁵ | ×2.20, ring 1 | ×2.30, ring 1 |
+| B1 95 mm², ρ 1.5 m | 1.28 × 10⁵ | ×4.15, ring 2 | ×4.76, ring 1 |
+| B2 95 mm², ρ 3 m | 1.32 × 10⁶ | ×9.88, ring 1 | ×10.3, ring 1 |
+| Trends A2/A1 (3.6), B2/B1 (10.3) | | 3.64, 24.6 | 3.63, 22.4 |
 | Tension–tension 160 / 190 MPa (outer layer) | 8.22 × 10⁵ / 3.76 × 10⁵ | ×1.90 / ×0.97, outer ring | ×3.20 / ×1.64, outer ring |
-| A3 lubricated (reported) | 3.97 × 10⁵ | ×36 | ×41 |
+| A3 lubricated (reported) | 3.97 × 10⁵ | ×36 | ×46 |
 
 Gate at the nominal threshold and both compaction levels: CF3-L, CF3-T, CF3-R and CF3-X FAIL. At 2.35 MPa√m
-(R = 0.3) the 300 mm² lives are ×1.67–1.76 and the 95 mm² ×4.0–7.3.
+(R = 0.3) the 300 mm² lives are ×1.72–1.83 and the 95 mm² ×4.1–7.9. Script
+`validation/scripts/check_conductor_cf3.py` prints the tension–bending rows.
+
+The bulk stress at the critical distance is that of its own face (since 0.3.3). The wire's own bending is
+linear across the wire, so at depth L/2 below a crossing it is scaled by (1 − L/d) on the outward face (ring
+i+1) and changes sign on the inward face (ring i−1); before, both faces took the outer-fibre stress at the
+surface. The change was registered before it was run, with the prediction that no life becomes shorter, the
+300 mm² lives rise by a few per cent and the 95 mm² gap widens; all three hold. The lives before it (A1–B2
+×2.05/2.15/4.14/9.02 heavy, ×2.14/2.24/4.75/9.45 light; A3 ×41 light; ×1.67–1.76 and ×4.0–7.3 at 2.35 MPa√m)
+were reproduced to within 0.9 % by the same script on the previous code. Tension–tension is unchanged (no
+bending).
 
 What it shows:
 
 - With each ring's own compaction factor the tension–tension failure moves to the outer layer, as observed,
   and the 300 mm² tension–bending lives and radius trend fall in their bands with no fitted input.
-- The 95 mm² tension–bending tests remain four to nine times longer in the model than in the tests, and their
+- The 95 mm² tension–bending tests remain four to ten times longer in the model than in the tests, and their
   radius trend twice too steep. The crossing force is the first suspect: 37 N in this model against 12 N in the
   published FE of the same conductor (Nasution et al. 2014a, Table 2), which in the model raises the contact
   pressure but at the material length (86 µm, larger than the 30–60 µm semi-width of the indented crossings)

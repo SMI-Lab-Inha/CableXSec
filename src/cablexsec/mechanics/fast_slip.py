@@ -440,6 +440,10 @@ def wire_friction_stress(
             )
         return stress
     friction_law_time_steps(None, time_s, kx.size)
+    if not float(spec.k_f) > 0.0:
+        # No stick stiffness (xi = 0): the interface carries no friction
+        # stress and never slips, as on the reference path.
+        return np.zeros((phi.size, kx.size))
     return _stress_kernel(
         kx,
         ky,

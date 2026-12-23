@@ -483,6 +483,54 @@ def z_ei() -> dict[str, object]:
     }
 
 
+def z_ei_true(
+    z_id_rows: dict[int, dict[str, float]] | None = None,
+) -> dict[str, object]:
+    """Registered bound row Z-EI-T (2026-12-22): Z-EI with both measured slopes
+    on the true central curvature (x R2_FACTOR); parameter-free.
+
+    Reported with it: elastic sections of EI_min and EI_max simulated in the
+    rig (their plotted slopes against EI / R2_FACTOR) and, from the Z-ID rows
+    if given, the model's plotted-to-true curvature ratio at each reversal.
+    """
+    stiff = cx.compute_stiffness(load_base())
+    loops = measured_loops()
+    stick = {a: tuple(R2_FACTOR * s for s in loops[a].stick_secant) for a in loops}
+    slip = {a: R2_FACTOR * loops[a].slip_slope for a in loops}
+    passed = all(
+        max(stick[a]) <= stiff.ei_max_Nm2 and slip[a] >= stiff.ei_min_Nm2
+        for a in AMPLITUDES_MM
+    )
+    rig: dict[str, dict[int, dict[str, float]]] = {}
+    for name, ei in (("ei_min", stiff.ei_min_Nm2), ("ei_max", stiff.ei_max_Nm2)):
+        section = SectionLaw.elastic(ei)
+        rig[name] = {}
+        for amp in AMPLITUDES_MM:
+            loop = model_loop(section, amp).loop
+            rig[name][amp] = {
+                "slip_plotted": loop.slip_slope,
+                "stick_plotted": max(loop.stick_secant),
+                "expected_plotted": ei / R2_FACTOR,
+            }
+    ratio = (
+        None
+        if z_id_rows is None
+        else {
+            a: EQ51 * a * 1e-3 / z_id_rows[a]["kappa_centre_peak"]
+            for a in AMPLITUDES_MM
+        }
+    )
+    return {
+        "ei_max_Nm2": stiff.ei_max_Nm2,
+        "ei_min_Nm2": stiff.ei_min_Nm2,
+        "stick_true_Nm2": stick,
+        "slip_true_Nm2": slip,
+        "rig": rig,
+        "model_plotted_to_true": ratio,
+        "pass": passed,
+    }
+
+
 def predict(
     make: Section,
     spec: CoreFrictionSpec | None,

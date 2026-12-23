@@ -14,7 +14,7 @@ turns them into the fatigue damage of the armour, the conductor and the metallic
 .. admonition:: Release status
    :class: note
 
-   CableXSec ``v0.3.2`` is the current release. It is distributed as a source
+   CableXSec ``v0.3.3`` is the current release. It is distributed as a source
    repository and a pure-Python wheel on the
    `GitHub release page <https://github.com/SMI-Lab-Inha/CableXSec/releases>`_. Every
    comparison with published data, including the comparisons that do not meet their
@@ -144,6 +144,7 @@ If CableXSec contributes to published work, cite the software release as describ
    validation
    benchmarks
    validation_policy
+   verification
 
 .. toctree::
    :hidden:

@@ -524,7 +524,11 @@ result.sections["sag"].long_term.annual_damage, result.sections["sag"].life_year
   The manifest's `"warnings"` lists every warning of the assessment (run,
   category, message), once per run and message, and each run's record gives
   the friction model of every layer and the out-of-plane ratio it was chosen
-  on (`friction_models`, `out_of_plane_ratio`). Section and run names that would give the same
+  on (`friction_models`, `out_of_plane_ratio`) and, when `"auto"` decided
+  within a factor of ten of its switch, the other model of each layer and
+  its largest damage over that of the chosen model
+  (`friction_model_comparison`: `model`, `damage_ratio`; `null` when the
+  chosen damage is zero). Section and run names that would give the same
   file name (`a` + `b_c` and `a_b` + `c`) are refused before any run is
   read, and the folder is written under a temporary name and renamed when
   complete, so it is never left half written.
